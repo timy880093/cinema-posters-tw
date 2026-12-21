@@ -155,7 +155,22 @@ function sortDate(e) {
 
 function order(a, b) {
   if (period === 'ended') return sortDate(b).localeCompare(sortDate(a));
-  return Number(!a.image) - Number(!b.image) || sortDate(a).localeCompare(sortDate(b));
+  return Number(!a.image) - Number(!b.image) || sortDate(a).localeCompare(sortDate(b)) ||
+    Number(a.imageKind === 'movie') - Number(b.imageKind === 'movie') || (a.week || 0) - (b.week || 0);
+}
+
+// 首排先呈現不同電影，其餘場次保持原順序，不能合併分館或週次
+function sortedEvents(words) {
+  const entries = snapshot.events.filter(e => matches(e, words)).sort(order);
+  if (period === 'ended') return entries;
+  const first = new Map();
+  const rest = [];
+  for (const e of entries) {
+    const title = fold(e.movie).replaceAll(' ', '');
+    if (first.size < 4 && !first.has(title) && e.image) first.set(title, e);
+    else rest.push(e);
+  }
+  return [...first.values(), ...rest];
 }
 
 function sourceState(s) {
@@ -199,7 +214,7 @@ function refreshTime() {
   $('#stale').hidden = !stale;
   $('#updated').textContent = taipei(snapshot.generatedAt).slice(5) + ' 更新';
   const count = snapshot.sources.filter(s => sourceState(s) !== '已更新').length;
-  $('#sources-label').textContent = count ? count + ' 家待更新' : '資料來源';
+  $('#sources-label').textContent = count ? count + ' 家影城待更新' : '資料來源';
   $('#status').classList.toggle('delayed', !!count);
   $('#status').setAttribute('aria-label', '查看資料來源，' + $('#updated').textContent +
     (count ? '，' + count + ' 家待更新' : ''));
@@ -377,7 +392,7 @@ function message(title, text, action, onClick) {
 
 function render() {
   const words = fold(query.value.trim()).split(/\s+/);
-  const entries = snapshot.events.filter(e => matches(e, words)).sort(order);
+  const entries = sortedEvents(words);
   const filtered = !!(query.value || cinema.value || date.value || period !== 'recent');
   $('#reset').hidden = !filtered;
   $('#count').textContent = '共 ' + entries.length + ' 筆';

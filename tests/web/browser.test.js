@@ -264,3 +264,17 @@ test('手機切換活動回到明細頂端，橫幅拼圖在原圖模式可看�
   await page.getByRole('button', {name: /查看星海/}).click();
   assert.equal(await scroll(), 0);
 });
+
+test('首頁第一排優先不同電影，同片換週及分館仍可查到全部場次', async t => {
+  const items = ['星海', '星海', '星海', '月影', '銀河', '曙光'].map((movie, i) => ({
+    ...listing, id: 'vieshow-m' + i, movie, week: i + 1, venues: ['分館 ' + i],
+  }));
+  const {page} = await visit(t, {snapshot: data(items)});
+  const labels = await page.locator('article button').allTextContents();
+  assert.deepEqual(labels.slice(0, 4), ['星海', '月影', '銀河', '曙光']);
+  assert.equal(labels.length, items.length);
+  await page.getByRole('searchbox').fill('星海');
+  assert.equal(await page.locator('article').count(), 3);
+  await page.getByRole('searchbox').fill('星海 分館 2');
+  assert.match(await page.locator('article').innerText(), /第 3 週/);
+});
