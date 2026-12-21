@@ -15,6 +15,7 @@ const hosts = {
   mld: ['mldcinema.com.tw'],
   taipei: ['www.spot.org.tw'],
 };
+const preferred = ['vieshow', 'showtimes'];
 const kinds = {gift: '特典示意圖', announcement: '活動宣傳圖', movie: '電影主視覺'};
 const clock = new Intl.DateTimeFormat('sv-SE', {
   timeZone: 'Asia/Taipei', dateStyle: 'short', timeStyle: 'short', hourCycle: 'h23',
@@ -161,22 +162,30 @@ function sortDate(e) {
 
 function order(a, b) {
   if (period === 'ended') return sortDate(b).localeCompare(sortDate(a));
-  return Number(!a.image) - Number(!b.image) || sortDate(a).localeCompare(sortDate(b)) ||
+  return sortDate(a).localeCompare(sortDate(b)) || Number(!a.image) - Number(!b.image) ||
     Number(a.imageKind === 'movie') - Number(b.imageKind === 'movie') || (a.week || 0) - (b.week || 0);
 }
 
-// 首排先呈現不同電影，其餘場次保持原順序，不能合併分館或週次
-function sortedEvents(words) {
+// 只有未篩選的近期首頁挑出前四筆，不合併同片場次或分館
+function sortedEvents(words, filtered) {
   const entries = snapshot.events.filter(e => matches(e, words)).sort(order);
-  if (period === 'ended') return entries;
-  const first = new Map();
-  const rest = [];
-  for (const e of entries) {
-    const title = fold(e.movie).replaceAll(' ', '');
-    if (first.size < 4 && !first.has(title) && e.image) first.set(title, e);
-    else rest.push(e);
+  if (filtered) return entries;
+  const candidates = entries.filter(e => (e.dates.length || (e.start && e.end)) &&
+    Object.hasOwn(kinds, e.imageKind) && official(e.image, e.source, true));
+  const title = e => fold(e.movie).replaceAll(' ', '');
+  let [vieshow, showtimes] = preferred.map(id => candidates.find(e => e.source === id));
+  if (vieshow && showtimes && title(vieshow) === title(showtimes)) {
+    const other = candidates.filter(e => title(e) !== title(vieshow));
+    const next = other.find(e => e.source === 'showtimes');
+    if (next) showtimes = next;
+    else vieshow = other.find(e => e.source === 'vieshow') || vieshow;
   }
-  return [...first.values(), ...rest];
+  const first = [vieshow, showtimes].filter(Boolean);
+  for (const e of candidates) {
+    if (first.length === 4) break;
+    if (!first.some(item => title(item) === title(e))) first.push(e);
+  }
+  return [...first, ...entries.filter(e => !first.includes(e))];
 }
 
 function sourceState(s) {
@@ -275,7 +284,7 @@ const near = new IntersectionObserver(entries => {
     near.unobserve(target);
     target.src = target.dataset.src;
   }
-}, {rootMargin: '80px'});
+});
 
 function fallback(box, message) {
   const mark = element('img');
@@ -401,8 +410,8 @@ function message(title, text, action, onClick) {
 
 function render() {
   const words = fold(query.value.trim()).split(/\s+/);
-  const entries = sortedEvents(words);
   const filtered = !!(query.value || cinema.value || date.value || period !== 'recent');
+  const entries = sortedEvents(words, filtered);
   $('#reset').hidden = !filtered;
   $('#count').textContent = '共 ' + entries.length + ' 筆';
   $('#date-text').textContent = date.value ? dayLabel(date.value, true) : '選擇日期';
@@ -457,9 +466,10 @@ async function load() {
     const selected = cinema.value;
     sources.clear();
     cinema.replaceChildren(new Option('全部影城', ''));
-    for (const s of snapshot.sources) {
-      sources.set(s.id, s);
-      cinema.append(new Option(s.name, s.id));
+    for (const s of snapshot.sources) sources.set(s.id, s);
+    for (const id of new Set([...preferred, ...sources.keys()])) {
+      const s = sources.get(id);
+      if (s) cinema.append(new Option(s.name, s.id));
     }
     if (sources.has(selected)) cinema.value = selected;
     if (first) {

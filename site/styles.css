@@ -187,8 +187,8 @@ dialog::backdrop { background: #091b3ac9; }
   article .art { width: 35%; border-radius: 8px 0 0 8px; align-self: stretch; }
   article h2 { font-size: 1.1rem; margin: 4px 0; }
   .ticket { padding: 12px 13px; }
-  .meta { gap: 3px 8px; font-size: .825rem; }
-  .meta small { display: none; }
+  .meta { gap: 3px 6px; font-size: .825rem; }
+  .meta small { font-size: .75rem; }
   .facts { padding-top: 9px; font-size: .84rem; gap: 3px; }
   .facts::before { display: none; }
   .facts::after { right: -14px; }

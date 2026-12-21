@@ -266,6 +266,69 @@ test('手機切換活動回到明細頂端，橫幅拼圖在原圖模式可看�
   assert.equal(await scroll(), 0);
 });
 
+test('手機僅在圖片進入畫面後讀圖，捲動後仍能看見圖種及原圖', async t => {
+  const items = Array.from({length: 12}, (_, i) => ({
+    ...listing, id: 'vieshow-' + i, image: listing.image + '?i=' + i, imageKind: 'movie',
+  }));
+  const {page} = await visit(t, {snapshot: data(items), width: 390});
+  const images = page.locator('article .poster');
+  await images.first().evaluate(img => img.decode());
+  assert.ok(await images.evaluateAll(nodes => nodes.every(img =>
+    img.getBoundingClientRect().top <= innerHeight || !img.hasAttribute('src'))));
+  assert.ok(await page.getByText('電影主視覺', {exact: true}).first().isVisible());
+  await images.last().scrollIntoViewIfNeeded();
+  await page.waitForFunction(() => document.querySelector('article:last-child .poster').naturalWidth > 0);
+  assert.equal(await images.last().getAttribute('src'), items.at(-1).image);
+});
+
+const showtimes = {...spot, id: 'showtimes', name: '秀泰影城', url: 'https://www.showtimes.com.tw/'};
+const show = {...listing, source: showtimes.id, url: showtimes.url, imageKind: 'movie',
+  image: 'https://assets.showtimes.com.tw/star.jpg'};
+
+test('未篩選先看威秀與秀泰有日期和官網圖的不同電影，篩選後依日期保留同片各場', async t => {
+  const items = [
+    {...events[2], start: '2026-12-23'},
+    {...listing, id: 'vieshow-empty', movie: '未定', start: null, end: null},
+    {...listing, id: 'vieshow-unsafe', movie: '日光', image: 'https://example.test/photo.jpg'},
+    {...listing, start: '2026-12-24', end: '2026-12-24'},
+    {...show, id: 'showtimes-a', start: '2026-12-25', end: '2026-12-25'},
+    {...show, id: 'showtimes-b', start: '2026-12-26', end: '2026-12-26'},
+    {...show, id: 'showtimes-c', movie: '月光', start: '2026-12-27', end: '2026-12-27'},
+  ];
+  const snapshot = data(items);
+  snapshot.sources.push({...showtimes, count: 3});
+  const {page} = await visit(t, {snapshot});
+  const ids = () => page.locator('article button').evaluateAll(nodes => nodes.map(n => n.dataset.eventId));
+  assert.deepEqual(await ids(), ['vieshow-a', 'showtimes-c', 'spot-c', 'vieshow-unsafe',
+    'showtimes-a', 'showtimes-b', 'vieshow-empty']);
+  assert.deepEqual(await page.locator('#cinema-filter option').evaluateAll(nodes => nodes.map(n => n.value)),
+    ['', 'vieshow', 'showtimes', 'spot']);
+  await page.getByRole('searchbox').fill('海報');
+  const upcoming = ['spot-c', 'vieshow-a', 'showtimes-a', 'showtimes-b', 'showtimes-c'];
+  assert.deepEqual(await ids(), ['vieshow-unsafe', ...upcoming, 'vieshow-empty']);
+  await page.getByRole('searchbox').fill('');
+  await page.getByText('即將開始').click();
+  assert.deepEqual(await ids(), upcoming);
+  await page.getByText('近期活動').click();
+  await page.locator('#cinema-filter').selectOption('showtimes');
+  assert.deepEqual(await ids(), upcoming.slice(2));
+});
+
+test('秀泰只有同片時優先挑威秀另一部電影，指定日期後不再優先', async t => {
+  const snapshot = data([
+    {...events[2], start: listing.start, end: listing.end},
+    listing,
+    {...show, id: 'showtimes-only'},
+    {...events[1], movie: '晴空'},
+  ]);
+  snapshot.sources.push({...showtimes, count: 1});
+  const {page} = await visit(t, {snapshot});
+  const films = () => page.locator('article button').allTextContents();
+  assert.deepEqual(await films(), ['晴空', '星海', '八又二分之一', '星海']);
+  await page.getByLabel('活動日期').fill(listing.start);
+  assert.deepEqual(await films(), ['八又二分之一', '星海', '星海']);
+});
+
 test('首頁第一排優先不同電影，同片換週及分館仍可查到全部場次', async t => {
   const items = ['星海', '星海', '星海', '月影', '銀河', '曙光'].map((movie, i) => ({
     ...listing, id: 'vieshow-m' + i, movie, week: i + 1, venues: ['分館 ' + i],
