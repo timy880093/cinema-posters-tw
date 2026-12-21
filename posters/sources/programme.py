@@ -10,6 +10,7 @@ from ..registry import Source
 from ..validation import check_url
 
 _DAY = re.compile(r"(?<!\d)(?:(20\d\d)[./年-])?(\d{1,2})[./月-](\d{1,2})(?!\d)")
+_SHORT_DAY = re.compile(r"日?\s*(?:\((?:週|星期)?[日一二三四五六天]\)\s*)?[、,]\s*(\d{1,2})(?![\d:])")
 
 
 def period(raw: str, year: int | None) -> dict:
@@ -19,9 +20,24 @@ def period(raw: str, year: int | None) -> dict:
     if not found or not (year or found[0][1]):
         return dict(start=None, end=None, dates=[])
     days = []
-    for match in found:
+    for index, match in enumerate(found):
         year = int(match[1] or year)
-        days.append(date(year, int(match[2]), int(match[3])).isoformat())
+        month = int(match[2])
+        days.append(date(year, month, int(match[3])).isoformat())
+        # 只在下一個完整月日之前承接同月列舉，不能將「12/30、2」猜成下個月
+        boundary = found[index + 1].start() if index + 1 < len(found) else len(raw)
+        cursor = match.end()
+        while short := _SHORT_DAY.match(raw, cursor, boundary):
+            cursor = short.end()
+            if not re.match(r"日?(?:\s|[、,(]|$)", raw[cursor:cursor + 2]):
+                return dict(start=None, end=None, dates=[])
+            try:
+                day = date(year, month, int(short[1])).isoformat()
+            except ValueError:
+                return dict(start=None, end=None, dates=[])
+            if day < days[-1]:
+                return dict(start=None, end=None, dates=[])
+            days.append(day)
 
     if days != sorted(days):
         raise ValueError("日期逆序或缺少跨年年份")

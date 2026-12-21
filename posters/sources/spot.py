@@ -15,6 +15,9 @@ SOURCE = SOURCES["spot"]
 HOME = urljoin(SOURCE.url, "/")
 MOVIES = HOME + "movie/nowplaying.html"
 TIMES = HOME + "movie/schedule.html"
+_ENDED = re.compile(r"(?:贈送|發放|兌換|售|贈|送|兌|領)(?:完畢|完|罄)(?!為止|為限|即止|止)"
+                    r"|(?:停止|暫停|不再)(?:贈送|發放)")
+_DENIED = re.compile(r"(?:不|未|非|無|勿|沒有)(?:予|會|再|提供)?(?:贈|送)")
 
 
 def _name(title):
@@ -105,14 +108,34 @@ def _packages(section, url, year):
     return events
 
 
-def _anniversary(page, url, year, images):
+def _paired_gifts(title, notes, days, bulletins, url, theme, art):
+    # 館慶只寫兩款特典，必須能從同片、同場、同價的雙海報套票確認品項
+    pair = re.search(r"單一票價NT\s*(\d+)[，,]\s*含([^，。]+兩款特典各乙張)", notes)
+    if not pair or not days:
+        return []
+    overlapping = [e for e in bulletins if _name(e["movie"]) == _name(title)
+                   and e["start"] in days and e["start"] == e["end"]]
+    if not overlapping or not all(
+        re.fullmatch(r"(?:A\d)?海報1組2張", e["gift"])
+        and f"{pair[1]}元" in e["description"].split("，") for e in overlapping
+    ):
+        return []
+    for item in overlapping:
+        item["description"] += "，套票含" + pair[2]
+    # 加場公告調整的票價及限換規則只適用該公告場次
+    extras = {item["start"] for item in overlapping}
+    return [_event(title, overlapping[0]["gift"], notes, f"{theme} {day}", url,
+                   dict(start=day, end=day, dates=[]), art=art) for day in days if day not in extras]
+
+
+def _anniversary(page, url, year, images, bulletins, excluded):
     sections = page.select(".hs_forum5")
     if not sections:
         raise ValueError("光點館慶頁結構異常")
     events = []
     for section in sections:
         header = section.find_previous(class_="hs_forum4")
-        if not header or "海報" not in section.get_text():
+        if not header or not re.search(r"海報|兩款特典", section.get_text()):
             continue
         if "特典套票組" in section.get_text():
             events.extend(_packages(section, url, year))
@@ -129,20 +152,31 @@ def _anniversary(page, url, year, images):
                 if node.name is None:
                     notes.extend(line.strip() for line in node.splitlines())
             dates = next((n for n in notes if re.match(r"日期[：:]", n)), "")
-            desc = next((n for n in notes if n.startswith("※") and "贈送" in n and "海報" in n), "")
+            desc = "，".join(n.strip("※ 。") for n in notes
+                            if (n.startswith("※") and re.search(r"贈|送|票價|特典|海報", n))
+                            or (_ENDED.search(n) and re.search(r"票|贈品|海報|特典|^※", n)))
             if not desc:
                 continue
             title = re.split(r"\s+(?=[A-Za-z])", heading.get_text(strip=True), maxsplit=1)[0]
             span = period(dates, year)
-            gift = desc.split("贈送", 1)[1].split("海報", 1)[0] + "海報"
+            claimed = span["dates"] or [span["start"]]
+            gift = next((m[1] for part in re.split(r"[，,。；;！!]|但", desc)
+                         if not _DENIED.search(part)
+                         and (m := re.search(r"(?:贈送|有送|套票送|隨票送)(.*?海報)", part))), None)
+            if _ENDED.search(desc) or (not gift and _DENIED.search(desc)):
+                excluded.update((_name(title), day) for day in claimed)
+                continue
+            art = images.get(_name(title), group_art)
+            if not gift:
+                events.extend(_paired_gifts(title, desc, span["dates"], bulletins, url, theme, art))
+                continue
             days = span["dates"] if "款式不同" in desc else []
             for day in days or [None]:
                 session = theme
                 if day:
                     span = dict(start=day, end=day, dates=[])
                     session += " " + day
-                art = images.get(_name(title), group_art)
-                terms = desc.strip("※ 。").replace("。", "，")
+                terms = desc.replace("。", "，")
                 if art["imageKind"] == "announcement" and span["dates"]:
                     terms += "，日期依館慶專題頁，單張宣傳圖可能只列部分場次"
                 events.append(_event(title, gift, terms, session, url, span, art=art))
@@ -194,16 +228,22 @@ def _bulletins(board, years, images):
     return events
 
 
-def _with_times(events, films, images, today):
+def _with_times(events, films, images, today, excluded):
     confirmed = defaultdict(set)
     for movie, slots in films.items():
         for day, hour in sorted(set(slots)):
+            if (_name(movie), day) in excluded:
+                continue
             options = [e for e in events if _name(e["movie"]) == _name(movie)
                        and (day in e["dates"] if e["dates"] else e["start"] and e["end"]
                             and e["start"] <= day <= e["end"])]
             if len(options) == 1:
-                confirmed[options[0]["id"]].add(day)
-                options[0]["sessions"] += f"，{day[5:].replace('-', '/')} {hour}"
+                event = options[0]
+                confirmed[event["id"]].add(day)
+                if event["sessions"].endswith(day):
+                    event["sessions"] += " " + hour
+                elif f"{day} {hour}" not in event["sessions"]:
+                    event["sessions"] += f"，{day[5:].replace('-', '/')} {hour}"
             elif not options:
                 span = dict(start=day, end=day, dates=[])
                 events.append(_event(movie, "海報場", "依場次表標示，票種與領取條件請向館方確認",
@@ -251,16 +291,18 @@ def collect(fetch, today):
         events = _bulletins(board, years, images)
     except ValueError:
         events, complete = [], False
+    bulletins = events.copy()
+    excluded = set()
     for year in sorted(years):
         url = HOME + f"anniversary/anniversary{year}.html"
         try:
             page = BeautifulSoup(fetch(url), "html.parser")
-            events.extend(_anniversary(page, url, int(year), images))
+            events.extend(_anniversary(page, url, int(year), images, bulletins, excluded))
         except (ValueError, RuntimeError):
             complete = False
     try:
         films = _screenings(BeautifulSoup(fetch(TIMES), "html.parser"))
     except (ValueError, RuntimeError):
         films, complete = {}, False
-    _with_times(events, films, images, today)
+    _with_times(events, films, images, today, excluded)
     return result(events, complete)

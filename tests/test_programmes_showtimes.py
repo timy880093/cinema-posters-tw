@@ -34,6 +34,17 @@ class ProgrammeTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             period("2/30", 2026)
 
+    def test_days_with_omitted_month(self):
+        for raw in ["活動日期12/22、24、26", "12/22(二)、24(四)、26(六)",
+                    "12月22日、24日、26日", "12/22、24、12/26"]:
+            with self.subTest(raw=raw):
+                self.assertEqual(period(raw, 2026), dict(
+                    start="2026-12-22", end="2026-12-26",
+                    dates=["2026-12-22", "2026-12-24", "2026-12-26"]))
+        for raw in ["12/30、2", "12/22、24？", "12/25、32"]:
+            self.assertEqual(period(raw, 2026), dict(start=None, end=None, dates=[]))
+        self.assertEqual(period("12/22、20:30", 2026)["end"], "2026-12-22")
+
     def test_weeks(self):
         self.assertEqual(week("首週特典"), 1)
         self.assertEqual(week("第二週特典"), 2)

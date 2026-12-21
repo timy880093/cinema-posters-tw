@@ -45,6 +45,23 @@ SPECIAL = """
 </div>
 """
 
+PAIR_ANN = """
+<div class="hs_forum4">專題影展</div>
+<div class="hs_forum5"><strong>乙片 Film B</strong><br>
+日期:12.19(六)、12.24(四)、12.25(五)<br>
+※單一票價NT 500，含甲角、乙角兩款特典各乙張。<br></div>
+"""
+PAIR_BOARD = PAGE + """
+<div class="col-12"><h4>【館慶《乙片》加場公告】</h4>
+・12/25(五) 15:10<br>・12/27(日) 12:30<br>
+1. 一般票價無特典贈品<br>2. 雙海報套票組，含《乙片》電影票1張及A3海報1組2張。此套票僅限500元單一票價，每人限換2套。
+</div>
+"""
+PAIR_TIMES = """
+<table id="20261219"><tr><td>14:10</td><td>乙片 (海報場)</td></tr></table>
+<table id="20261224"><tr><td>19:20</td><td>乙片 (海報場)</td></tr></table>
+"""
+
 
 class SpotTest(unittest.TestCase):
     def collect(self, ann=EVENTS, board=PAGE, schedule=SCREENINGS):
@@ -137,6 +154,58 @@ class SpotTest(unittest.TestCase):
             self.assertIn("2套", event["description"])
             self.assertIn("海報", event["gift"])
             self.assertEqual(event["movie"], "丙片")
+
+    def test_cross_reference_two_gifts_only_for_matching_anniversary_sessions(self):
+        items, complete = self.collect(PAIR_ANN, PAIR_BOARD, PAIR_TIMES)
+        self.assertTrue(complete)
+        for day, hour in [(19, "14:10"), (24, "19:20"), (25, "15:10"), (27, "12:30")]:
+            with self.subTest(day=day):
+                stamp = f"2026-12-{day}"
+                item, = [e for e in items if stamp in (e["dates"] or [e["start"]])]
+                self.assertIn(hour, item["sessions"])
+                self.assertIn("500", item["description"])
+                self.assertIn("海報", item["gift"])
+                if day <= 25:
+                    self.assertIn("甲角、乙角", item["description"])
+                else:
+                    self.assertNotIn("甲角、乙角", item["description"])
+                if day >= 25:
+                    self.assertIn("一般票不含特典", item["description"])
+                else:
+                    self.assertNotIn("一般票", item["description"])
+
+    def test_cannot_infer_posters_from_unrelated_or_mismatched_offers(self):
+        for board in [PAGE, PAIR_BOARD.replace("乙片", "丙片"),
+                      PAIR_BOARD.replace("12/25", "12/26"), PAIR_BOARD.replace("500", "300"),
+                      PAIR_BOARD.replace("1組2張", "1組3張")]:
+            items, _ = self.collect(PAIR_ANN, board, PAIR_TIMES)
+            self.assertFalse(any("甲角、乙角" in e["description"] for e in items))
+
+    def test_declined_or_finished_giveaways_are_not_revived_by_schedule(self):
+        for desc in ["本場不贈送海報，請勿索取", "隨票贈送A3海報，已全數送完",
+                     "隨票贈送A3海報。<br>※特典已售罄", "隨票贈送A3海報，現已停止發放",
+                     "隨票贈送A3海報。<br>海報已全數送完"]:
+            with self.subTest(desc=desc):
+                ann = EVENTS.replace("單一票價NT350，隨票贈送A3特別版海報乙張", desc)
+                items, _ = self.collect(ann)
+                self.assertNotIn("甲片", [e["movie"] for e in items])
+
+    def test_stock_disclaimer_and_ticket_specific_exclusions(self):
+        for offer in ["一般票不贈送海報，購買特典套票贈送A3海報，數量有限送完為止",
+                      "一般票不送海報，但套票有送A3海報，售完為止"]:
+            with self.subTest(offer=offer):
+                ann = EVENTS.replace("單一票價NT350，隨票贈送A3特別版海報乙張", offer)
+                items, _ = self.collect(ann)
+                item, = [e for e in items if e["movie"] == "甲片"]
+                self.assertEqual(item["gift"], "A3海報")
+                self.assertIn("一般票不", item["description"])
+                self.assertIn("套票", item["description"])
+
+    def test_bulletin_and_schedule_show_same_time_only_once(self):
+        schedule = PAIR_TIMES.replace("20261219", "20261225").replace("14:10", "15:10")
+        items, _ = self.collect(PAIR_ANN, PAIR_BOARD, schedule)
+        event, = [e for e in items if e["start"] == "2026-12-25"]
+        self.assertEqual(event["sessions"].count("15:10"), 1)
 
     def test_confusing_other_domains_are_not_queried(self):
         board = PAGE + '<a href="https://www.spot-hs.org.tw.example/anniversary/anniversary2024.html">館慶</a>'
