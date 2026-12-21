@@ -68,6 +68,8 @@ const fold = value => value.normalize('NFKC').toLowerCase().replaceAll('臺', '�
 const query = $('#query');
 const cinema = $('#cinema-filter');
 const date = $('#date-filter');
+const filmDialog = $('#film');
+const offers = $('#film .offers');
 const detail = $('#detail');
 const refresh = $('#refresh');
 const staleMessage = $('#stale-message');
@@ -302,7 +304,7 @@ function designs(e) {
                !e.image.includes('/anniversary/') && !(e.source === 'spot' && e.sessions === '一般場次特典套票')) {
       art = {url: e.image, source: e.source};
     }
-    return {...e, name, key, art, unnamed, multiple: names.length > 1, showGift: names.length > 1 || raw !== name, index};
+    return {...e, name, key, art, unnamed, multiple: names.length > 1, showGift: names.length > 1 || raw !== name};
   });
 }
 
@@ -365,6 +367,9 @@ function sourceState(s) {
 }
 
 function openDialog(dialog) {
+  if (!$('dialog[open]')) {
+    document.body.style.setProperty('--scrollbar', innerWidth - document.documentElement.clientWidth + 'px');
+  }
   dialog.showModal();
   dialog.querySelector('.dialog-content').scrollTo(0, 0);
 }
@@ -536,7 +541,6 @@ function offer(e) {
   open.setAttribute('aria-haspopup', 'dialog');
   open.append(element('span', '查看' + e.movie + '，' + e.name + '，', 'accessible'));
   open.dataset.eventId = e.id;
-  open.dataset.variant = String(e.index);
   open.onclick = () => showDetail(e);
   const meta = element('span', name, 'meta');
   if (e.week) meta.append(element('strong', '第 ' + e.week + ' 週'));
@@ -563,99 +567,79 @@ function posterGroup(entries, id) {
   return group;
 }
 
-// 封面牆只開一部，同排換片沿用最初的瀏覽位置
-let returnTop;
-function collapse(toggle) {
-  toggle.setAttribute('aria-expanded', 'false');
-  toggle.closest('.summary').nextElementSibling.hidden = true;
+// 以封面或清單列的可見範圍為起點，卡片開關共用同一段路徑
+function cardFrames(origin) {
+  const rect = origin.getBoundingClientRect();
+  const card = filmDialog.getBoundingClientRect();
+  const x = rect.left + rect.width / 2 - (card.left + card.width / 2);
+  const y = (Math.max(0, rect.top) + Math.min(innerHeight, rect.bottom)) / 2 - (card.top + card.height / 2);
+  const scale = Math.min(.65, rect.width / card.width, rect.height / card.height);
+  return [
+    {transform: `translate(${x}px, ${y}px) scale(${scale})`, opacity: 0},
+    {transform: 'translate(0, 0) scale(1)', opacity: 1},
+  ];
 }
 
-function closeWall(toggle) {
-  const summary = toggle.closest('.summary');
-  collapse(toggle);
+let cardMotion;
+function showFilm(toggle, entries, gifts) {
+  $('#film-title').textContent = toggle.textContent;
+  $('#film-count').textContent = gifts.length + ' 項海報特典';
+  const cover = entries[0].cover;
+  if (cover) $('#film-cover').append(thumbnail({art: cover}, 'card'));
+  if (entries.some(e => e.unnamed)) {
+    offers.append(element('p', '部分海報款名待確認，分開列出各筆公告'));
+  }
+  offers.append(...gifts.map((group, i) => posterGroup(group, 'gift-' + i)));
   toggle.focus({preventScroll: true});
-  const top = Math.min(returnTop ?? 12, innerHeight - 80);
-  window.scrollBy({top: summary.getBoundingClientRect().top - top, behavior: 'instant'});
-  returnTop = undefined;
+  openDialog(filmDialog);
   if (reducedMotion.matches) return;
-  const bottom = summary.getBoundingClientRect().bottom;
-  for (const card of results.querySelectorAll('.summary')) {
-    const y = card.getBoundingClientRect().top;
-    if (y >= innerHeight) break;
-    if (y >= bottom) card.animate([{opacity: .3, transform: 'translateY(14px)'}, {opacity: 1, transform: 'none'}],
-      {duration: 145, easing: 'ease-out'});
-  }
+  const summary = toggle.closest('.summary');
+  const origin = results.classList.contains('wall') ? summary.querySelector('.thumb') : summary;
+  cardMotion = filmDialog.animate(cardFrames(origin), {duration: 280, easing: 'cubic-bezier(.2,.8,.22,1)'});
 }
 
-function openWall(summary, offers) {
-  const previous = results.querySelector('[aria-expanded="true"]');
-  const top = summary.getBoundingClientRect().top;
-  if (!previous || previous.closest('.summary').getBoundingClientRect().top !== top) {
-    returnTop = Math.max(0, top);
-  }
-  if (previous) collapse(previous);
-  offers.hidden = false;
-  // 上一部收合後，讓剛點的電影留在原處，再視需要露出第一筆特典
-  const rect = summary.getBoundingClientRect();
-  const reveal = Math.min(Math.max(0, top - 8), Math.max(0, rect.height + top - innerHeight * .45));
-  if (previous) window.scrollBy({top: rect.top - top, behavior: 'instant'});
-  if (reveal > 0) window.scrollBy({top: reveal, behavior: reducedMotion.matches ? 'instant' : 'smooth'});
-  if (!reducedMotion.matches) {
-    offers.animate([{opacity: .2, transform: 'translateY(-8px)'}, {opacity: 1, transform: 'none'}],
-      {duration: 185, easing: 'cubic-bezier(.2,.75,.25,1)'});
-  }
+// close 事件會延後派發，須在下次開啟前同步清除舊內容
+function closeFilm() {
+  filmDialog.close();
+  cardMotion?.cancel();
+  cardMotion = undefined;
+  filmDialog.classList.remove('closing');
+  offers.inert = false;
+  for (const box of filmDialog.querySelectorAll('.art')) near.unobserve(box);
+  $('#film-cover').replaceChildren();
+  offers.replaceChildren();
 }
 
-function sheetHeader(toggle, count) {
-  const bar = element('div', '', 'sheet-head');
-  const label = element('div');
-  label.append(element('strong', toggle.textContent), element('span', count + ' 項海報特典'));
-  const close = element('button', '收合');
-  close.dataset.movie = toggle.dataset.movie;
-  close.dataset.variant = 'close';
-  close.setAttribute('aria-label', '收合' + toggle.textContent + '的海報清單');
-  close.append(icon('arrow'));
-  close.onclick = () => closeWall(toggle);
-  bar.append(label, close);
-  return bar;
+function dismiss(dialog) {
+  if (dialog !== filmDialog) return dialog.close();
+  if (!cardMotion || reducedMotion.matches) return closeFilm();
+  if (dialog.classList.contains('closing')) return;
+  dialog.classList.add('closing');
+  dialog.querySelector('.close').focus({preventScroll: true});
+  offers.inert = true;
+  // 中途點背景時從當前進度倒放，直到縮回原位才解除背景鎖定
+  cardMotion.onfinish = closeFilm;
+  cardMotion.playbackRate = -1.5;
+  cardMotion.play();
 }
 
-function movieRow(entries, index, expanded) {
+function movieRow(entries, index) {
   const row = element('article');
   const summary = element('div', '', 'summary');
   const heading = element('h2');
   const toggle = element('button', film(entries[0]));
-  const offers = element('div', '', 'offers');
-  offers.id = 'offers-' + index;
   const gifts = groupBy([...entries].sort(order), e => e.key);
   toggle.dataset.movie = title(entries[0]);
-  toggle.setAttribute('aria-controls', offers.id);
-  function fillOffers() {
-    if (offers.childElementCount) return;
-    offers.append(sheetHeader(toggle, gifts.length));
-    if (entries.some(e => e.unnamed)) {
-      offers.append(element('p', '部分海報款名待確認，分開列出各筆公告'));
-    }
-    offers.append(...gifts.map((group, i) => posterGroup(group, offers.id + '-' + i)));
-  }
-  offers.hidden = !expanded.has(toggle.dataset.movie);
-  toggle.setAttribute('aria-expanded', String(!offers.hidden));
-  if (!offers.hidden) fillOffers();
-  toggle.onclick = () => {
-    const wall = results.classList.contains('wall');
-    if (!offers.hidden) return wall ? closeWall(toggle) : collapse(toggle);
-    fillOffers();
-    if (wall) openWall(summary, offers);
-    else offers.hidden = false;
-    toggle.setAttribute('aria-expanded', 'true');
-  };
+  toggle.setAttribute('aria-haspopup', 'dialog');
+  toggle.setAttribute('aria-controls', filmDialog.id);
+  toggle.onclick = () => showFilm(toggle, entries, gifts);
   heading.append(toggle);
   const badge = element('span', gifts.length + ' 項海報', 'expand');
   badge.id = 'total-' + index;
   badge.append(icon('arrow'));
   toggle.setAttribute('aria-describedby', badge.id);
   summary.append(thumbnail({art: entries[0].cover}, 'card'), heading, badge);
-  row.append(summary, offers);
+  row.append(summary);
   return row;
 }
 
@@ -685,14 +669,11 @@ function render() {
   for (const button of $('#periods').children) {
     button.setAttribute('aria-pressed', String(!date.value && button.dataset.period === period));
   }
-  const focused = document.activeElement?.dataset;
+  const focused = document.activeElement?.dataset.movie;
   near.disconnect();
-  const expanded = new Set([...results.querySelectorAll('[aria-expanded="true"]')].map(b => b.dataset.movie));
-  results.replaceChildren(...movies.map((group, index) => movieRow(group, index, expanded)));
-  if (focused?.eventId || focused?.movie) {
-    const key = focused.eventId ? 'eventId' : 'movie';
-    const target = [...results.querySelectorAll('button')].find(b => b.dataset[key] === focused[key] &&
-      b.dataset.variant === focused.variant);
+  results.replaceChildren(...movies.map(movieRow));
+  if (focused) {
+    const target = [...results.querySelectorAll('button')].find(b => b.dataset.movie === focused);
     (target || $('#count')).focus();
   }
   prompt.hidden = true;
@@ -730,6 +711,10 @@ async function load() {
     if (!first && next.generatedAt <= snapshot.generatedAt) {
       staleMessage.textContent = '尚無較新資料，購票前請先向影城確認';
       return;
+    }
+    // 手動更新期間仍可開啟電影，等使用者看完才一起替換資料與原本的焦點目標
+    while ($('dialog[open]')) {
+      await new Promise(resolve => document.addEventListener('close', resolve, {capture: true, once: true}));
     }
     posters = catalogue(next.events);
     snapshot = next;
@@ -773,19 +758,9 @@ for (const button of document.querySelectorAll('.switcher button')) {
     const wall = button.id === 'as-wall';
     $('#as-wall').setAttribute('aria-pressed', String(wall));
     $('#as-list').setAttribute('aria-pressed', String(!wall));
-    if (wall) {
-      const open = results.querySelectorAll('[aria-expanded="true"]');
-      for (const extra of [...open].slice(1)) collapse(extra);
-    }
-    returnTop = undefined;
     results.classList.toggle('wall', wall);
   };
 }
-document.addEventListener('keydown', event => {
-  if (event.key !== 'Escape' || $('dialog[open]') || event.target.matches('input, select')) return;
-  const open = $('.wall [aria-expanded="true"]');
-  if (open) closeWall(open);
-});
 date.onchange = () => {
   period = 'recent';
   render();
@@ -800,10 +775,28 @@ for (const button of $('#periods').children) {
 refresh.onclick = load;
 $('#reset').onclick = reset;
 $('#status').onclick = showSources;
+function onBackdrop(dialog, event) {
+  if (event.target !== dialog) return false;
+  const rect = dialog.getBoundingClientRect();
+  return event.clientX < rect.left || event.clientX > rect.right ||
+    event.clientY < rect.top || event.clientY > rect.bottom;
+}
+
 for (const dialog of document.querySelectorAll('dialog')) {
-  dialog.querySelector('.close').onclick = () => dialog.close();
+  dialog.querySelector('.close').onclick = () => dismiss(dialog);
+  // 按下和放開都在遮罩上才關閉，避免從卡片內拖曳到外面時誤關
+  let outside = false;
+  dialog.onpointerdown = event => { outside = onBackdrop(dialog, event); };
+  dialog.onclick = event => {
+    if (outside && onBackdrop(dialog, event)) dismiss(dialog);
+    outside = false;
+  };
   dialog.onclose = refreshTime;
 }
+filmDialog.oncancel = event => {
+  event.preventDefault();
+  dismiss(filmDialog);
+};
 // 2026/12/22 核對官網片介，按電影版本補足單片主視覺，來源見 docs/SOURCES.md
 const filmPosters = [
   ['跑趴男孩', 'showtimes', 'https://assets.showtimes.com.tw/images/8192c643dfd74f49ca94f3bb296f8836.jpg'],

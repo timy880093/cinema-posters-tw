@@ -125,6 +125,17 @@
       <p>本站不記錄搜尋內容，查看圖片時，影城圖源會收到 IP 位址等基本連線資訊</p>
     </div>
   </dialog>
+  <dialog id="film" aria-labelledby="film-title" aria-describedby="film-count">
+    <div class="dialog-head">
+      <div id="film-cover" aria-hidden="true"></div>
+      <div class="film-label">
+        <h2 id="film-title"></h2>
+        <p id="film-count"></p>
+      </div>
+      <button class="close" aria-label="關閉海報清單" autofocus><svg aria-hidden="true"><use href="#cross"/></svg></button>
+    </div>
+    <div class="dialog-content offers"></div>
+  </dialog>
   <dialog id="detail" aria-labelledby="movie">
     <div class="dialog-head">
       <span id="theater"></span>
