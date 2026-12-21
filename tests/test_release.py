@@ -94,6 +94,92 @@ class DeliveryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 release.guard()
 
+    def test_automatic_runs_recheck_previous_after_another_run_publishes(self):
+        # 排程進入時前版已過期，補位排到時必須讀取剛寫入且上線的新版本
+        with patch.object(release, "utc_now", return_value="2026-01-01T01:12:00Z"), \
+             patch.object(release, "public_data", return_value=self.latest) as online:
+            with patch.dict(os.environ, {"GITHUB_EVENT_NAME": "schedule"}):
+                release.previous()
+            self.assertNotIn("skip=true", Path("out").read_text())
+            online.assert_not_called()
+            release.write()
+            for event, due in (("workflow_dispatch", "true"), ("schedule", "")):
+                with self.subTest(event=event), patch.dict(os.environ, {
+                    "GITHUB_EVENT_NAME": event, "ONLY_IF_DUE": due,
+                }):
+                    Path("out").write_text("")
+                    release.previous()
+                    self.assertIn("skip=true", Path("out").read_text().splitlines())
+                    online.assert_called_with(hashlib.sha256(self.latest).hexdigest())
+        self.assertEqual(len(self.writes), 1)
+
+    def test_due_check_retries_unpublished_bytes_and_site_errors(self):
+        with patch.object(release, "utc_now", return_value="2026-01-01T01:59:59Z"), \
+             patch.dict(os.environ, {"GITHUB_EVENT_NAME": "workflow_dispatch", "ONLY_IF_DUE": "true"}):
+            self.prior = self.latest
+            for reply in (self.latest + b" ", b"stale", OSError(), release.http.client.HTTPException()):
+                with self.subTest(reply=type(reply)), patch.object(release, "public_data", side_effect=[reply]):
+                    Path("out").write_text("")
+                    release.previous()
+                    self.assertNotIn("skip=true", Path("out").read_text())
+                    self.assertIn("blob=" + self.blob, Path("out").read_text())
+
+    def test_push_manual_and_republish_always_run_but_conflicting_inputs_fail(self):
+        with patch.object(release, "utc_now", return_value="2026-01-01T00:17:03Z"), \
+             patch.object(release, "public_data", return_value=self.prior) as online:
+            for event, republish in (("push", ""), ("workflow_dispatch", "false"), ("workflow_dispatch", "true")):
+                with self.subTest(event=event, republish=republish), patch.dict(os.environ, {
+                    "GITHUB_EVENT_NAME": event, "ONLY_IF_DUE": "false", "REPUBLISH": republish,
+                }):
+                    Path("out").write_text("")
+                    release.previous()
+                    self.assertNotIn("skip=true", Path("out").read_text())
+                    self.assertIn("blob=" + self.blob, Path("out").read_text())
+            with patch.dict(os.environ, {"ONLY_IF_DUE": "true", "REPUBLISH": "true"}):
+                with self.assertRaises(ValueError):
+                    release.previous()
+            online.assert_not_called()
+
+    def test_hourly_check_validates_before_requesting_public_bytes(self):
+        with patch.object(release, "utc_now", return_value="2026-01-01T00:00:50Z"), \
+             patch.object(release, "public_data") as online:
+            for bad in (b"{}", b"{", self.latest, self.prior + b" " * release.MAX_BYTES,
+                        self.prior.replace(b'"version": 1', b'"version": 1, "version": 1'),
+                        self.prior.replace(b'"count": 0', b'"count": 1')):
+                with self.subTest(size=len(bad)), self.assertRaises(ValueError):
+                    release.published_this_hour(bad)
+            self.assertFalse(release.published_this_hour(original_catalog(self.prior)))
+            with patch.object(release, "read_verified", return_value=([], {"spot-one"})):
+                self.assertFalse(release.published_this_hour(prior_with_gift(self.prior)))
+            online.assert_not_called()
+
+    def test_hourly_check_queries_public_digest_without_github_credentials(self):
+        digest = hashlib.sha256(self.prior).hexdigest()
+        with patch.object(release, "utc_now", return_value="2026-01-01T00:59:59Z"), \
+             patch.dict(os.environ, {"GH_TOKEN": "測試專用", "DIGEST": "d" * 64}), \
+             patch("scripts.release.http.client.HTTPSConnection") as connect:
+            conn = connect.return_value
+            res = conn.getresponse.return_value.__enter__.return_value
+            res.status = 200
+            res.read.return_value = self.prior
+            self.assertTrue(release.published_this_hour(self.prior))
+            connect.assert_called_once_with("example.github.io", timeout=10)
+            conn.request.assert_called_once_with("GET", "/cinema/data.json?rev=" + digest)
+            res.read.assert_called_once_with(release.MAX_BYTES + 1)
+            conn.close.assert_called_once()
+            res.status = 404
+            self.assertFalse(release.published_this_hour(self.prior))
+
+    def test_hourly_check_uses_calendar_hour_including_rollover_during_read(self):
+        data = empty_snapshot("2026-01-01T15:59:59Z")
+        with patch.object(release, "public_data", return_value=data) as online, \
+             patch.object(release, "utc_now", return_value="2026-01-01T16:00:00Z") as clock:
+            self.assertFalse(release.published_this_hour(data))
+            online.assert_not_called()
+            clock.side_effect = ["2026-01-01T15:59:59Z", "2026-01-01T16:00:00Z"]
+            self.assertFalse(release.published_this_hour(data))
+            online.assert_called_once()
+
     def test_catalog_upgrade_and_retry_require_complete_new_data(self):
         self.prior = original_catalog(self.prior)
         release.previous()
