@@ -16,8 +16,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: actionlint 檢查所有 GitHub Actions 工作流程
+      - name: actionlint 與 ShellCheck 檢查工作流程及內嵌指令
         run: |
+          shellcheck --version
           curl --fail --silent --show-error --location --proto '=https' \
             https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz \
             -o "$RUNNER_TEMP/actionlint.tar.gz"
@@ -27,10 +28,13 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.14'
-      - name: Ruff 檢查 Python 程式、腳本與測試
+      - name: 安裝已鎖定的靜態檢查工具
         run: |
           python -m pip install --only-binary :all: --require-hashes -r requirements-lint.txt
-          ruff check .
+      - name: Ruff 檢查 Python 程式、腳本與測試
+        run: ruff check .
+      - name: rumdl 檢查 Markdown 文件
+        run: rumdl check .
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'

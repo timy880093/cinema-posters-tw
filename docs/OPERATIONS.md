@@ -26,7 +26,7 @@
 
 ## 實際發布與查核
 
-- [合併前檢查](../.github/workflows/ci.yml) 在 PR 讀取程式碼，跑資料、發布與真實瀏覽器的離線測試，不授予更動專案或發布權
+- 合併至 `main` 前，PR 必須跟上最新主線並通過 GitHub Actions 的 [`lint`](../.github/workflows/lint.yml) 與 [`checks`](../.github/workflows/ci.yml)，管理者也適用。兩項檢查並行且唯讀，分別執行[靜態檢查](TESTING.md#合併前靜態檢查)及資料、發布與瀏覽器離線測試
 - [更新海報與發布網站](../.github/workflows/publish.yml) 限 `main`。收集工作驗證前一版並寫出新 JSON，寫入工作在另一部執行器重驗內容，按舊版本號更新 `snapshots`。僅最後工作經 `github-pages` 環境授權部署
 - [快照分支](https://github.com/timy880093/cinema-posters-tw/tree/snapshots) 只存 `data.json`。首次建置從已審查的主線執行 `python -m posters --bootstrap --output dist/data.json`，逐站抽查、離線驗證後只將該檔放入沒有程式碼歷史的獨立分支。已存在此分支時禁止重新初始化
 - 網站成品只含 HTML、CSS、JavaScript、SVG 和同一份 JSON。建置時為資產網址加上版本，發布前比對主線與快照，發布後下載線上公開資料，最長約兩分鐘等待快取傳播並核對 SHA-256
