@@ -13,6 +13,8 @@
 | in89 | [in89 豪華影城](https://www.in89cinemax.com/) | 分館活動及電影特別場，區分館別與場次，動態內容無法確認時標記 |
 | venice | [威尼斯影城](https://www.venice-cinemas.com.tw/news.php?PID=2) | 最新活動與週次詳情，部分環境回 403 |
 | spot | [光點華山電影館](https://www.spot-hs.org.tw/news/events.html) | 館內活動及首頁連結的專題頁，個別日期與套票分開 |
+| mld | [MLD 台鋁影城](https://mldcinema.com.tw/topicList.php) | 主題活動中的明示海報方案，核對實際圖檔與領取規則，不取版面占位圖 |
+| taipei | [光點台北](https://www.spot.org.tw/news_events/news.html) | 影城活動與圖文公告，購票特典與套票分列，純圖片內容需人工核對 |
 
 ## 資料品質
 
