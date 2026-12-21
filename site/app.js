@@ -14,6 +14,8 @@ const hosts = {
   spot: ['www.spot-hs.org.tw'],
   mld: ['mldcinema.com.tw'],
   taipei: ['www.spot.org.tw'],
+  uch: ['www.uch-movies.tw'],
+  chiayi: ['www.3d-movies.tw'],
 };
 const preferred = ['vieshow', 'showtimes'];
 const kinds = {gift: '特典示意圖', announcement: '活動宣傳圖', movie: '電影主視覺'};
@@ -144,6 +146,31 @@ function phase(e) {
   return 'recent';
 }
 
+// 完整的週次詞只比對官網明載的週次，不從贈品文字或日期推算
+function searchWords(value) {
+  const text = fold(value)
+    .replace(/第\s*(\d+|[一二三四五六七八九十]+)\s*[週周](?=\s|$)/g, ' 第$1週')
+    .replace(/首[週周](?=\s|$)/g, ' 第1週');
+  return text.trim().split(/\s+/).map(word => {
+    const numeric = word.match(/^第(\d+)週$/);
+    if (numeric) return Number(numeric[1]);
+    const chinese = word.match(/^第(?:([一二三四五六七八九]?)十)?([一二三四五六七八九]?)週$/);
+    if (!chinese) return word;
+    const digits = '〇一二三四五六七八九';
+    const tens = chinese[1] === undefined ? 0 : digits.indexOf(chinese[1] || '一');
+    return tens * 10 + digits.indexOf(chinese[2] || '〇');
+  });
+}
+
+function matchesWeek(e, week) {
+  if (e.week !== null) return e.week === week;
+  // 百老匯的多週方案在場次開頭標示週次區間
+  const range = e.sessions?.match(/^第 ([1-9]\d?) 至 ([1-9]\d?) 週(?:$|，(?:限|指定))/);
+  if (!range) return false;
+  const start = Number(range[1]), end = Number(range[2]);
+  return start < end && start <= week && week <= end;
+}
+
 function matches(e, words) {
   if (cinema.value && e.source !== cinema.value) return false;
   if (date.value) {
@@ -151,8 +178,9 @@ function matches(e, words) {
   } else if (period === 'recent' ? phase(e) === 'ended' : phase(e) !== period) {
     return false;
   }
-  const haystack = fold([e.movie, sources.get(e.source).name, e.gift, e.sessions, ...e.venues].join(' '));
-  return words.every(word => haystack.includes(word));
+  const movie = e.movie.replace(/\s+/g, '');
+  const haystack = fold([movie, sources.get(e.source).name, e.gift, e.sessions, ...e.venues].join(' '));
+  return words.every(word => typeof word === 'number' ? matchesWeek(e, word) : haystack.includes(word));
 }
 
 function sortDate(e) {
@@ -407,7 +435,7 @@ function message(title, text, action, onClick) {
 }
 
 function render() {
-  const words = fold(query.value.trim()).split(/\s+/);
+  const words = searchWords(query.value);
   const filtered = !!(query.value || cinema.value || date.value || period !== 'recent');
   const entries = sortedEvents(words, filtered);
   $('#reset').hidden = !filtered;
@@ -485,7 +513,7 @@ async function load() {
       $('#updated').textContent = '暫無資料';
       message('暫時讀不到海報資訊', '請確認網路連線，或稍後再試', '重新載入', load);
     } else {
-      staleMessage.textContent = '重新整理失敗，仍可查詢上次的資料';
+      staleMessage.textContent = '重新整理失敗，仍可查詢上次的資料。若持續失敗，請重新載入網頁';
     }
   } finally {
     refresh.ariaDisabled = 'false';
