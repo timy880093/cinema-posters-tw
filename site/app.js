@@ -57,7 +57,6 @@ const hosts = {
   chiayi: ['www.3d-movies.tw'],
 };
 const preferred = ['vieshow', 'showtimes'];
-const kinds = {gift: '特典示意圖', announcement: '活動宣傳圖', movie: '電影主視覺'};
 const clock = new Intl.DateTimeFormat('sv-SE', {
   timeZone: 'Asia/Taipei', dateStyle: 'short', timeStyle: 'short', hourCycle: 'h23',
 });
@@ -76,6 +75,7 @@ const warning = staleMessage.textContent;
 const prompt = $('#prompt');
 const sources = new Map();
 let snapshot;
+let posters;
 let today = localDay();
 let period = 'recent';
 
@@ -217,7 +217,8 @@ function matches(e, words) {
     return false;
   }
   const movie = e.movie.replace(/\s+/g, '');
-  const haystack = fold([movie, sources.get(e.source).name, e.gift, e.sessions, ...e.venues].join(' '));
+  const haystack = fold([movie, title(e), sources.get(e.source).name, e.multiple ? '' : e.gift,
+    e.name, groupKey(e.name), e.sessions, ...e.venues].join(' '));
   return words.every(word => typeof word === 'number' ? matchesWeek(e, word) : haystack.includes(word));
 }
 
@@ -228,12 +229,74 @@ function sortDate(e) {
 
 function order(a, b) {
   if (period === 'ended') return sortDate(b).localeCompare(sortDate(a));
-  return sortDate(a).localeCompare(sortDate(b)) || Number(!a.image) - Number(!b.image) ||
-    Number(a.imageKind === 'movie') - Number(b.imageKind === 'movie') || (a.week || 0) - (b.week || 0);
+  return sortDate(a).localeCompare(sortDate(b)) || Number(!a.art) - Number(!b.art) || (a.week || 0) - (b.week || 0);
 }
 
 const groupKey = text => fold(text).replace(/\s+/g, '');
-const title = e => groupKey(e.movie);
+// 僅對照核過的片名異寫，保留其他續集、修復版與黑白版
+function film(e) {
+  if (e.movie === '沙丘3' && e.gift === '命運對峙 海報') return '沙丘：第三部';
+  if (e.movie === '庫洛魔法使 被封印的卡片') return '庫洛魔法使 劇場版：被封印的卡片';
+  if (e.movie === '哥吉拉-0.0' && e.sessions?.startsWith('黑白版')) return '哥吉拉-0.0 黑白版';
+  return e.movie;
+}
+
+const title = e => groupKey(film(e));
+
+function posterNames(e) {
+  const pair = e.description.match(/含([^、，,]{1,16})、([^、，,]{1,16})兩款特典各乙張/);
+  if (e.source === 'spot' && pair && e.gift === 'A3海報1組2張') return [pair[1] + ' A3 海報', pair[2] + ' A3 海報'];
+  const items = e.gift.split('、');
+  // 僅拆明列的海報清單，保留人名中的頓號和未拆解的套組
+  if (items.length > 1 && items.length <= 8 && items.every(s => /海報(?:\s*[AB]\d)?$/.test(s))) {
+    return items.map(s => s.trim());
+  }
+  return [e.gift];
+}
+
+function designs(e) {
+  const record = reviewed.get(e.id);
+  const safe = official(e.image, e.source, true);
+  const matchesRecord = record && record[0] === e.movie && record[1] === e.gift &&
+    (!record[3] || (safe && decodeURIComponent(e.image) === record[3]));
+  const names = (matchesRecord && record[2]) || posterNames(e);
+  return names.map((raw, index) => {
+    const name = raw.replace(/^(?:[1-9１-９][0-9０-９]*|一|乙|兩|二|三)\s*張\s*/, '')
+      .replace(/海報\s*(?:[1-9１-９][0-9０-９]*|一|乙|兩|二|三)\s*張$/, '海報').trim() || raw;
+    // 尺寸只換位置，不忽略不同尺寸或把未標尺寸當成 A3
+    const text = groupKey(name).replace(/海報特典$/, '海報');
+    const size = text.match(/[ab]\d(?!\d)(?:尺寸)?/);
+    const base = size ? text.replace(size[0], '') : text;
+    const unnamed = /^(?:限量|電影|限定|特典|獨家|特殊工藝|工藝|紀念|入場)*海報(?:場|\d組\d張)?$/.test(base);
+    const separate = unnamed || /款式不同|不同款式/.test(e.description);
+    const key = JSON.stringify([title(e), base, size?.[0].slice(0, 2), separate ? e.id : null]);
+    let art = null;
+    if (matchesRecord && record[6 + index] && ['gift', 'announcement'].includes(e.imageKind)) {
+      art = {url: e.image, source: e.source, width: record[4], height: record[5], rect: record[6 + index]};
+    } else if (!record && names.length === 1 && e.imageKind === 'gift' && safe &&
+               !e.image.includes('/anniversary/') && !(e.source === 'spot' && e.sessions === '一般場次特典套票')) {
+      art = {url: e.image, source: e.source};
+    }
+    return {...e, name, key, art, unnamed, multiple: names.length > 1, showGift: names.length > 1 || raw !== name, index};
+  });
+}
+
+function catalogue(events) {
+  const items = events.flatMap(designs);
+  // 篩選只改變可查的活動，同款仍可看其他影城已核對的圖樣，圖下標明出處
+  const pictures = new Map();
+  // 優先獨立圖，再選海報短邊足以填滿約 320px 明細的較小公告
+  const size = art => art.rect ? Math.min(320, art.rect[2], art.rect[3]) : Infinity;
+  for (const {art, key} of items) {
+    if (!art) continue;
+    const current = pictures.get(key);
+    if (!current || size(art) > size(current) || (size(art) === size(current) && art.width < current.width)) {
+      pictures.set(key, art);
+    }
+  }
+  for (const item of items) item.art = pictures.get(item.key);
+  return items;
+}
 
 function groupBy(entries, key) {
   const groups = new Map();
@@ -247,9 +310,9 @@ function groupBy(entries, key) {
 
 // 只有未篩選的近期首頁優先展示威秀、秀泰有圖有日期的電影
 function sortedEvents(words, filtered) {
-  const entries = snapshot.events.filter(e => matches(e, words)).sort(order);
+  const entries = posters.filter(e => matches(e, words)).sort(order);
   if (filtered) return entries;
-  const candidates = entries.filter(e => (e.dates.length || (e.start && e.end)) && hasPhoto(e));
+  const candidates = entries.filter(e => (e.dates.length || (e.start && e.end)) && e.art);
   let [vieshow, showtimes] = preferred.map(id => candidates.find(e => e.source === id));
   if (vieshow && showtimes && title(vieshow) === title(showtimes)) {
     const other = candidates.filter(e => title(e) !== title(vieshow));
@@ -316,48 +379,30 @@ function refreshTime() {
   }
 }
 
-// 官網有些圖片是多片拼版，只在清單放大核過的區域，明細保留全圖
-function posterRegion(e, img) {
-  if (e.source !== 'spot' || img.naturalWidth !== 1240) return;
-  const page = e.image.match(/\/anniversary\/anniversary2026\/pic00([2567])\.jpg$/);
-  if (!page) return;
-  const regions = {
-    2: [
-      ['海上花', 8, 8, 242, 337], ['千禧曼波', 268, 126, 310, 219],
-      ['夜車版', 595, 126, 310, 219], ['火車版', 923, 126, 310, 219],
-    ],
-    5: [
-      ['遮蔽的天空', 14, 17, 274, 396], ['俘虜', 327, 17, 275, 396],
-      ['裸體午餐', 641, 17, 274, 396], ['末代皇帝', 963, 27, 255, 381],
-    ],
-    6: [
-      ['燕尾蝶', 17, 17, 225, 325], ['就是柳柳的他', 508, 17, 225, 325],
-      ['無用之人', 999, 17, 225, 325],
-    ],
-    7: [['深夜的戀人們', 385, 15, 222, 323], ['東京教父', 631, 15, 224, 323]],
-  };
-  return regions[page[1]].find(([name]) => e.movie.includes(name) || e.gift.includes(name));
-}
-
-function montage(e, img) {
-  const region = posterRegion(e, img);
-  if (!region) return;
-  const [, x, y, w, h] = region;
+function crop(art, img, mode) {
+  const [x, y, w, h, rotation] = art.rect;
   const frame = element('span', '', 'crop');
   frame.style.aspectRatio = w + '/' + h;
-  frame.classList.toggle('landscape', w > h);
-  img.style.width = 100 * img.naturalWidth / w + '%';
+  if (mode === 'full') frame.style.width = Math.max(w, 520) + 'px';
+  else if (mode === 'detail') frame.style.maxWidth = (w / h * 54) + 'dvh';
+  else frame.style.maxWidth = Math.min(100, w / h * 100 * 4 / 3) + '%';
+  img.style.width = 100 * art.width / w + '%';
   img.style.left = -100 * x / w + '%';
   img.style.top = -100 * y / h + '%';
-  img.replaceWith(frame);
+  if (rotation) {
+    img.style.transformOrigin = 100 * (x + w / 2) / art.width + '% ' + 100 * (y + h / 2) / art.height + '%';
+    img.style.transform = 'rotate(' + rotation + 'deg)';
+  }
   frame.append(img);
+  return frame;
 }
 
 const near = new IntersectionObserver(entries => {
   for (const {isIntersecting, target} of entries) {
     if (!isIntersecting) continue;
     near.unobserve(target);
-    target.src = target.dataset.src;
+    const img = target.querySelector('.poster');
+    img.src = img.dataset.src;
   }
 });
 
@@ -369,50 +414,49 @@ function fallback(box, message) {
   box.replaceChildren(mark, element('span', message));
 }
 
-function hasPhoto(e) {
-  return Object.hasOwn(kinds, e.imageKind) && official(e.image, e.source, true);
-}
-
 function photo(e, mode) {
-  const box = element(mode === 'card' ? 'span' : 'div', '', 'art');
-  if (!hasPhoto(e)) {
-    fallback(box, '暫無圖片');
+  const box = element('span', '', 'art');
+  const {art} = e;
+  if (!art) {
+    fallback(box, '暫無海報圖');
     return box;
   }
-  const kind = kinds[e.imageKind];
   const img = element('img', '', 'poster');
-  img.alt = mode === 'card' ? '' : e.movie + ' ' + kind;
+  img.alt = mode === 'card' ? '' : e.movie + ' ' + e.name;
   img.decoding = 'async';
   img.referrerPolicy = 'no-referrer';
   img.onerror = () => fallback(box, '圖片暫時無法載入');
-  if (mode === 'card') {
-    img.loading = 'lazy';
-    img.dataset.src = e.image;
-    img.onload = () => montage(e, img);
-    box.append(img);
-    near.observe(img);
-  } else if (mode === 'detail') {
+  if (art.rect) {
+    // 圖片載入前先限制範圍，官網換版時也不能短暫露出整張公告
+    img.style.visibility = 'hidden';
+    img.onload = () => {
+      if (img.naturalWidth !== art.width || img.naturalHeight !== art.height) {
+        fallback(box, '圖樣待確認');
+      } else {
+        img.style.visibility = 'visible';
+      }
+    };
+  }
+  const picture = art.rect ? crop(art, img, mode) : img;
+  if (mode === 'group' || mode === 'detail') {
     const open = element('button');
-    open.setAttribute('aria-label', '放大' + kind);
+    open.setAttribute('aria-label', '放大' + e.name);
     open.setAttribute('aria-haspopup', 'dialog');
-    open.append(img, icon('zoom'));
+    open.append(picture, icon('zoom'));
     open.onclick = () => {
-      $('#photo-caption').textContent = img.alt;
+      $('#photo-caption').textContent = img.alt + ' · ' + sources.get(art.source).name;
       $('#photo .dialog-content').replaceChildren(photo(e, 'full'));
       openDialog($('#photo'));
     };
     box.append(open);
-    img.src = e.image;
   } else {
-    img.onload = () => {
-      const section = box.parentElement;
-      if (!section) return;
-      const region = posterRegion(e, img);
-      const center = region ? region[1] + region[3] / 2 : img.naturalWidth / 2;
-      section.scrollLeft = center - section.clientWidth / 2;
-    };
-    box.append(img);
-    img.src = e.image;
+    box.append(picture);
+  }
+  if (mode === 'card' || mode === 'group') {
+    img.dataset.src = art.url;
+    near.observe(box);
+  } else {
+    img.src = art.url;
   }
   return box;
 }
@@ -424,9 +468,7 @@ function showDetail(e) {
   $('#gift').textContent = e.gift;
   const picture = photo(e, 'detail');
   $('#preview').replaceChildren(picture);
-  if (Object.hasOwn(kinds, e.imageKind)) {
-    $('#preview').append(element('p', kinds[e.imageKind]));
-  }
+  if (e.art) $('#preview').append(element('p', e.name + ' · 圖源 ' + sources.get(e.art.source).name));
   const conditions = $('#conditions');
   conditions.replaceChildren();
   for (const [label, value] of [
@@ -446,10 +488,10 @@ function showDetail(e) {
   openDialog(detail);
 }
 
-function thumbnail(e) {
+function thumbnail(e, mode) {
   const thumb = element('span', '', 'thumb');
-  thumb.append(photo(e, 'card'));
-  if (hasPhoto(e)) thumb.append(element('small', kinds[e.imageKind]));
+  thumb.append(photo(e, mode));
+  if (mode === 'group' && e.art) thumb.append(element('small', '圖源 ' + sources.get(e.art.source).name));
   return thumb;
 }
 
@@ -463,8 +505,9 @@ function offer(e) {
   const name = sources.get(e.source).name;
   const open = element('button', '', 'offer');
   open.setAttribute('aria-haspopup', 'dialog');
-  open.append(element('span', '查看' + e.movie + '，' + e.gift + '，', 'accessible'));
+  open.append(element('span', '查看' + e.movie + '，' + e.name + '，', 'accessible'));
   open.dataset.eventId = e.id;
+  open.dataset.variant = String(e.index);
   open.onclick = () => showDetail(e);
   const meta = element('span', name, 'meta');
   if (e.week) meta.append(element('strong', '第 ' + e.week + ' 週'));
@@ -472,18 +515,22 @@ function offer(e) {
   if (venues && venues !== name) {
     meta.append(element('small', e.venues.length > 4 ? '查看 ' + e.venues.length + ' 間分店' : venues));
   }
-  open.append(thumbnail(e), meta, fact('適用場次', e.sessions || '場次待確認', 'session'),
-    fact('適用日期', datesLabel(e), 'calendar'), fact('領取方式', e.description, 'redemption'), icon('arrow'));
+  open.append(meta, fact('適用場次', e.sessions || '場次待確認', 'session'),
+    fact('適用日期', datesLabel(e), 'calendar'),
+    fact('領取方式', (e.showGift ? e.gift + '｜' : '') + e.description, 'redemption'), icon('arrow'));
   return open;
 }
 
 function posterGroup(entries, id) {
   const group = element('div', '', 'gift');
-  const heading = element('h3', entries[0].gift);
+  const first = entries[0];
+  const heading = element('h3', first.name);
   heading.id = id;
   group.setAttribute('role', 'group');
   group.setAttribute('aria-labelledby', id);
-  group.append(heading, ...entries.map(offer));
+  const list = element('div');
+  list.append(...entries.map(offer));
+  group.append(heading, thumbnail(first, 'group'), list);
   return group;
 }
 
@@ -491,16 +538,16 @@ function movieRow(entries, index, expanded) {
   const row = element('article');
   const summary = element('div', '', 'summary');
   const heading = element('h2');
-  const toggle = element('button', entries[0].movie);
+  const toggle = element('button', film(entries[0]));
   const offers = element('div', '', 'offers');
   offers.id = 'offers-' + index;
-  const gifts = groupBy([...entries].sort(order), e => groupKey(e.gift));
+  const gifts = groupBy([...entries].sort(order), e => e.key);
   toggle.dataset.movie = title(entries[0]);
   toggle.setAttribute('aria-controls', offers.id);
   function setExpanded(show) {
     if (show && !offers.childElementCount) {
-      if (gifts.length < entries.length) {
-        offers.append(element('p', '同名海報集中列出，圖樣請以各場次公告為準'));
+      if (entries.some(e => e.unnamed)) {
+        offers.append(element('p', '部分海報款名待確認，分開列出各筆公告'));
       }
       offers.append(...gifts.map((group, i) => posterGroup(group, offers.id + '-' + i)));
     }
@@ -515,12 +562,15 @@ function movieRow(entries, index, expanded) {
   const cinemas = element('p');
   cinemas.id = 'cinemas-' + index;
   cinemas.append(icon('cinema'), element('span', brands.join('、')));
-  info.append(heading, cinemas);
+  const cover = entries.find(e => e.art) || entries[0];
+  const text = element('div');
+  text.append(heading, element('p', cover.name, 'cover-name'));
+  info.append(text, cinemas);
   const badge = element('span', gifts.length + ' 項海報', 'expand');
   badge.id = 'total-' + index;
   badge.append(icon('arrow'));
   toggle.setAttribute('aria-describedby', cinemas.id + ' ' + badge.id);
-  summary.append(thumbnail(entries.find(hasPhoto) || entries[0]), info, badge);
+  summary.append(thumbnail(cover, 'card'), info, badge);
   row.append(summary, offers);
   return row;
 }
@@ -546,7 +596,7 @@ function render() {
   const entries = sortedEvents(words, filtered);
   const movies = groupBy(entries, title);
   $('#reset').hidden = !filtered;
-  $('#count').textContent = '共 ' + movies.length + ' 部電影 · ' + entries.length + ' 筆活動';
+  $('#count').textContent = '共 ' + movies.length + ' 部電影 · ' + new Set(entries.map(e => e.id)).size + ' 筆活動';
   $('#date-text').textContent = date.value ? dayLabel(date.value, true) : '選擇日期';
   for (const button of $('#periods').children) {
     button.setAttribute('aria-pressed', String(!date.value && button.dataset.period === period));
@@ -558,7 +608,8 @@ function render() {
   results.replaceChildren(...movies.map((group, index) => movieRow(group, index, expanded)));
   if (focused?.eventId || focused?.movie) {
     const key = focused.eventId ? 'eventId' : 'movie';
-    const target = [...results.querySelectorAll('button')].find(b => b.dataset[key] === focused[key]);
+    const target = [...results.querySelectorAll('button')].find(b => b.dataset[key] === focused[key] &&
+      b.dataset.variant === focused.variant);
     (target || $('#count')).focus();
   }
   prompt.hidden = true;
@@ -597,6 +648,7 @@ async function load() {
       staleMessage.textContent = '尚無較新資料，購票前請先向影城確認';
       return;
     }
+    posters = catalogue(next.events);
     snapshot = next;
     const selected = cinema.value;
     sources.clear();
@@ -650,4 +702,158 @@ for (const dialog of document.querySelectorAll('dialog')) {
   dialog.querySelector('.close').onclick = () => dialog.close();
   dialog.onclose = refreshTime;
 }
+// 2026/12/22 核對官網，按事件記錄片名、贈品原文、各款名稱、圖址、原圖寬高與各款範圍
+// 範圍為原圖左、上、寬、高與可選的校正角度，保留圖內樣張標記
+const reviewed = new Map([
+  ['broadway-3515', ['哥吉拉 -𝟬.𝟬', '特殊工藝 A3 最終限定海報', ['王者基多拉｜特殊工藝 A3 最終限定海報'],
+    'https://www.broadway-cineplex.com.tw/img_web/news/20261216155149.png', 1190, 1684, [60, 708, 373, 530]]],
+  ['broadway-3529', ['飢餓遊戲：黎明收割', 'A3抽籤日角色款海報', ['抽籤日角色款 A3 海報（圖 1）', '抽籤日角色款 A3 海報（圖 2）'],
+    'https://www.broadway-cineplex.com.tw/img_web/news/20261216160858.jpg', 1131, 1600, [157, 682, 392, 555], [583, 682, 392, 555]]],
+  ['broadway-3530', ['神隱少女', '恢復元氣A3特典海報', null,
+    'https://www.broadway-cineplex.com.tw/img_web/news/20261209150223.jpg', 1131, 1600, [80, 397, 971, 686]]],
+  ['broadway-3533', ['庫洛魔法使 劇場版：被封印的卡片', '電影主視覺海報〔小櫻&小狼〕', ['電影主視覺海報〔小櫻&小狼〕 A3'],
+    'https://www.broadway-cineplex.com.tw/img_web/news/20261216155654.jpg', 1240, 1754, [109, 589, 491, 694]]],
+  ['broadway-3542', ['復仇者聯盟：末日崛起', '制霸款 A3海報', ['制霸款 A3 海報'],
+    'https://www.broadway-cineplex.com.tw/img_web/news/20261211152942.jpg', 2480, 3508, [674, 1272, 1133, 1676]]],
+  ['broadway-3543', ['沙丘：第三部', '保羅亞崔迪特典 海報', ['保羅亞崔迪特典 A3 海報'],
+    'https://www.broadway-cineplex.com.tw/img_web/news/20261216155435.jpg', 2480, 3508, [701, 1722, 1076, 1524]]],
+  ['chiayi-12359cd0303e89ce', ['沙丘：第三部', '命運對峙 特殊印刷海報', ['命運對峙 特殊印刷海報'],
+    'https://www.3d-movies.tw/upload/other/1216 沙丘3(環球獨家).jpg', 960, 1200, [280, 280, 409, 578]]],
+  ['chiayi-180c895f1ea7f1e3', ['沙丘：第三部', '保羅亞崔迪特典海報', ['保羅亞崔迪特典 A3 海報'],
+    'https://www.3d-movies.tw/upload/other/1215 沙丘3.jpg', 1080, 1080, [375, 531, 330, 468]]],
+  ['chiayi-27b17a4d582f1c44', ['悲傷熱帶', 'A3國際版原文海報', null,
+    'https://www.3d-movies.tw/upload/other/1218 悲傷熱帶.jpg', 960, 1200, [56, 159, 432, 613]]],
+  ['chiayi-3d4f97a7d2f4c923', ['悲傷熱帶', 'A3電影角色海報', ['A3 電影角色海報（圖 1）', 'A3 電影角色海報（圖 2）', 'A3 電影角色海報（圖 3）'],
+    'https://www.3d-movies.tw/upload/other/1211 悲傷熱帶.jpg', 1200, 1200, [97, 282, 317, 448], [433, 282, 317, 448], [770, 282, 317, 448]]],
+  ['chiayi-3dee08d0bf585209', ['飢餓遊戲：黎明收割', '黑密契插畫款花卉香氛海報', ['黑密契插畫款花卉香氛 A3 海報'],
+    'https://www.3d-movies.tw/upload/other/1211 飢餓遊戲.jpg', 1080, 1080, [99, 366, 366, 519]]],
+  ['chiayi-69976dfa0ab0322f', ['飢餓遊戲：黎明收割', 'A3抽籤日角色款海報', ['抽籤日角色款 A3 海報（圖 1）', '抽籤日角色款 A3 海報（圖 2）'],
+    'https://www.3d-movies.tw/upload/other/1218 飢餓遊戲.jpg', 960, 1200, [190, 472, 261, 370], [510, 472, 261, 370]]],
+  ['chiayi-7300cf25ae045109', ['神隱少女', '不要吃太多 A3 海報及當週特典海報各 1 張', ['不要吃太多 A3 特殊印刷海報', '恢復元氣 A3 特典海報'],
+    'https://www.3d-movies.tw/upload/other/12_13(1).png', 1200, 1200, [240, 429, 283, 401], [545, 466, 460, 325]]],
+  ['chiayi-7dfb1ab05983405c', ['復仇者聯盟：末日崛起', 'A3 制霸款 海報', ['制霸款 A3 海報'],
+    'https://www.3d-movies.tw/upload/other/958142238_17995776906119728_2710348475826352372_n.jpg', 960, 1200, [272, 405, 417, 617]]],
+  ['chiayi-8112746b84cd21c8', ['哥吉拉-0.0', '特殊工藝 A3 海報(哥吉拉)', ['哥吉拉特殊工藝 A3 海報'],
+    'https://www.3d-movies.tw/upload/other/1211 哥吉拉-0_0.jpg', 960, 1200, [119, 538, 292, 200]]],
+  ['chiayi-87e48bfefd0b9377', ['哥吉拉-0.0', '特殊工藝 A3 海報', ['黑白版特殊工藝 A3 海報'],
+    'https://www.3d-movies.tw/upload/other/工作區域 91213.png', 960, 1200, [327, 375, 324, 475]]],
+  ['chiayi-8b2c82588fdc5343', ['歡迎光臨魔法秘境', '奇幻啟程 環球獨家特典海報', null,
+    'https://www.3d-movies.tw/upload/other/工作區域 21115(1).png', 1200, 1200, [262, 450, 300, 443]]],
+  ['chiayi-90078d26151510c9', ['庫洛魔法使 被封印的卡片', '電影主視覺海報 [小櫻&小狼]', ['電影主視覺海報〔小櫻&小狼〕 A3'],
+    'https://www.3d-movies.tw/upload/other/1218 庫洛魔法使.jpg', 960, 1200, [110, 386, 354, 501]]],
+  ['chiayi-a3fd08ea8c648092', ['庫洛魔法使 被封印的卡片', '電影限定海報 [小櫻&小可]', ['電影限定海報〔小櫻&小可〕 A3'],
+    'https://www.3d-movies.tw/upload/other/1211 庫洛魔法使.jpg', 960, 1200, [161, 285, 638, 451]]],
+  ['chiayi-ac8d5a2015f59d90', ['神隱少女', '恢復元氣 A3 特典海報', null,
+    'https://www.3d-movies.tw/upload/other/1211 神隱少女.jpg', 731, 914, [74, 219, 583, 412]]],
+  ['chiayi-be5b575719732fbf', ['沙丘3', '命運對峙 海報', ['命運對峙 特殊印刷海報'],
+    'https://www.3d-movies.tw/upload/other/FB (2)(1).png', 1200, 1200, [375, 146, 459, 651]]],
+  ['chiayi-c8fd2496d5dc384e', ['哥吉拉-0.0', '王者基多拉｜特殊工藝 A3 最終限定海報', ['王者基多拉｜特殊工藝 A3 最終限定海報'],
+    'https://www.3d-movies.tw/upload/other/1218 哥吉拉-0_0.jpg', 960, 1200, [152, 518, 228, 324]]],
+  ['chiayi-d01e6a29f959a256', ['沙丘：第三部', '荃妮特典海報', ['荃妮 A3 海報'],
+    'https://www.3d-movies.tw/upload/other/1222沙丘3.jpg', 1080, 1080, [375, 531, 330, 468]]],
+  ['chiayi-f5c7707adc008828', ['暴戾夜2', '前導款A3海報特典', null,
+    'https://www.3d-movies.tw/upload/other/1211 暴戾夜2.jpg', 1200, 1200, [561, 586, 370, 525]]],
+  ['chiayi-f96f6b559958abab', ['Jim Queen：肌情四射', 'JIM QUEEN：肌情四射 - 辣寶貝集結款A3海報', null,
+    'https://www.3d-movies.tw/upload/other/1211 肌情四射.jpg', 1080, 1080, [390, 542, 303, 427]]],
+  ['mld-1299', ['悲傷熱帶', 'A3國際版原文海報', null, 'https://mldcinema.com.tw/Upload/CMA/Act/2026121616085229.jpg', 1920, 1080, [71, 44, 551, 780]]],
+  ['mld-1300', ['泡泡糖女孩', '鹿特丹影展特別版 A3尺寸海報', null,
+    'https://mldcinema.com.tw/Upload/CMA/Act/2026121616092915.jpg', 3996, 2160, [2395, 835, 719, 1018]]],
+  ['mld-1301', ['飢餓遊戲：黎明收割', 'A3抽籤日角色款海報', ['抽籤日角色款 A3 海報（圖 1）', '抽籤日角色款 A3 海報（圖 2）'],
+    'https://mldcinema.com.tw/Upload/CMA/Act/2026121616100267.jpg', 1920, 1080, [915, 99, 454, 645], [1393, 99, 455, 645]]],
+  ['mld-1303', ['暴雪', 'A3故事版原文海報', null, 'https://mldcinema.com.tw/Upload/CMA/Act/2026121616370141.jpg', 1200, 1200, [400, 251, 400, 566]]],
+  ['mld-1305', ['我就是洛基', '限量A3海報', null, 'https://mldcinema.com.tw/Upload/CMA/Act/2026121616390048.jpg', 1920, 1080, [1169, 86, 641, 906]]],
+  ['mld-1306', ['黑球', '妮妮款A3海報', null, 'https://mldcinema.com.tw/Upload/CMA/Act/2026121616393031.jpg', 2250, 2812, [607, 510, 1036, 1453]]],
+  ['spot-26ca298da42496fa', ['南國再見，南國', '侯導題字・火車版 工藝特典海報', ['侯導題字・火車版 典藏工藝 A3 海報'],
+    'https://www.spot-hs.org.tw/anniversary/anniversary2026/pic002.jpg', 1240, 354, [923, 126, 310, 219]]],
+  ['spot-6f0d5688e35be151', ['千禧曼波', '工藝特典海報', ['典藏工藝 A3 海報'],
+    'https://www.spot-hs.org.tw/anniversary/anniversary2026/pic002.jpg', 1240, 354, [268, 126, 310, 219]]],
+  ['spot-76fee14ed87718be', ['東京教父：4K數位修復版', 'A3特殊原畫版本海報', null,
+    'https://www.spot-hs.org.tw/news/images/202612/events20261230.jpg', 800, 800, [40, 540, 331, 234]]],
+  ['spot-79eebd198af90575', ['南國再見，南國', '侯導題字・夜車版 工藝特典海報', ['侯導題字・夜車版 典藏工藝 A3 海報'],
+    'https://www.spot-hs.org.tw/anniversary/anniversary2026/pic002.jpg', 1240, 354, [595, 126, 310, 219]]],
+  ['spot-7f9f63c9d84a2505', ['深夜的戀人們', '特典海報', ['深夜散步 A3 海報'],
+    'https://www.spot-hs.org.tw/news/images/202612/events20261228.jpg', 800, 1131, [147, 240, 506, 718]]],
+  ['spot-a33f3df54192fa84', ['無用之人', '特典海報', ['A3 紀念海報'],
+    'https://www.spot-hs.org.tw/news/images/202612/events20261232.jpg', 800, 800, [444, 277, 336, 474]]],
+  ['spot-b80c28d591d8348c', ['海上花', '工藝特典海報', ['典藏工藝 A3 海報'],
+    'https://www.spot-hs.org.tw/anniversary/anniversary2026/pic002.jpg', 1240, 354, [8, 8, 242, 337]]],
+  ['spot-poster-20261234', ['即使媽媽已經不在了', 'A3 原文紀念海報 1 張', null,
+    'https://www.spot-hs.org.tw/news/images/202612/events20261234.jpg', 800, 800, [103, 331, 233, 331, 10]]],
+  ['spot-poster-20261237', ['跑趴男孩', '聖誕場限定海報 1 張', null,
+    'https://www.spot-hs.org.tw/news/images/202612/events20261237.jpg', 800, 1000, [455, 498, 260, 367]]],
+  ['taipei-2026-flowers', ['海上花', '典藏工藝 A3 海報', ['典藏工藝 A3 海報'],
+    'https://www.spot.org.tw/news_events/images/2026_11_new13.jpg', 595, 744, [176, 105, 239, 338]]],
+  ['taipei-2026-honey-main', ['蜂蜜幸運草', '主視覺款 A3 紀念海報', null,
+    'https://www.spot.org.tw/news_events/images/2026_12_new18.jpg', 595, 595, [68, 289, 148, 211, 6.2]]],
+  ['taipei-2026-honey-yu', ['蜂蜜幸運草', '小優款 A3 紀念海報', null,
+    'https://www.spot.org.tw/news_events/images/2026_12_new18.jpg', 595, 595, [322, 360, 211, 148, -6.2]]],
+  ['taipei-2026-mambo', ['千禧曼波', '典藏工藝 A3 海報', ['典藏工藝 A3 海報'],
+    'https://www.spot.org.tw/news_events/images/2026_11_new11.jpg', 595, 744, [127, 199, 338, 239]]],
+  ['taipei-2026-rotterdam', ['泡泡糖女孩', '鹿特丹影展特別版 A3 海報', null,
+    'https://www.spot.org.tw/news_events/images/2026_12_new11.jpg', 595, 595, [390, 340, 156, 223]]],
+  ['taipei-2026-south-singer', ['南國再見，南國', '歌女 A3 海報', null,
+    'https://www.spot.org.tw/news_events/images/2026_12_new16.jpg', 595, 744, [147, 149, 301, 427]]],
+  ['taipei-2026-south-train', ['南國再見，南國', '火車版典藏工藝 A3 海報', ['侯導題字・火車版 典藏工藝 A3 海報'],
+    'https://www.spot.org.tw/news_events/images/2026_12_new14.jpg', 595, 744, [127, 158, 338, 239]]],
+  ['taipei-2026-yokomichi', ['橫道世之介', '聖誕款 A3 原文紀念海報', null,
+    'https://www.spot.org.tw/news_events/images/2026_12_new20.jpg', 595, 595, [222, 271, 295, 218]]],
+  ['taipei-2027-swallowtail', ['燕尾蝶 4K全新修復版', 'A3 原文紀念海報', null,
+    'https://www.spot.org.tw/news_events/images/2027_01_new01.jpg', 595, 595, [345, 235, 220, 311]]],
+  ['uch-10744552e0608c8d', ['神隱少女', '恢復元氣 A3 特典海報', null,
+    'https://www.uch-movies.tw/upload/other/934446017_1485876470362866_29472389949453691_n.jpg', 960, 1200, [96, 286, 768, 543]]],
+  ['uch-157da201b51e2908', ['暴戾夜2', '前導款 A3 海報', null,
+    'https://www.uch-movies.tw/upload/other/1200X1200暴戾夜2(第二週特典)_兌.jpg', 1200, 1200, [560, 586, 371, 526]]],
+  ['uch-1e7cf8e36eb48d03', ['暴戾夜2', '主視覺 A3 海報', null,
+    'https://www.uch-movies.tw/upload/other/1200X1200暴戾夜2(首週特典)_兌.jpg', 1200, 1200, [560, 586, 371, 526]]],
+  ['uch-21952085dae4ad5c', ['神隱少女', '不要吃太多 A3特殊印刷海報及當週特典海報各 1 張', ['不要吃太多 A3 特殊印刷海報', '永遠同在 A3 特典海報'],
+    'https://www.uch-movies.tw/upload/other/特別場宣傳B1205(1).png', 1200, 1200, [294, 424, 283, 401], [619, 424, 283, 401]]],
+  ['uch-370c12468ff06cde', ['庫洛魔法使 劇場版：被封印的卡片', 'A3 電影主視覺海報(小櫻&小狼)', ['電影主視覺海報〔小櫻&小狼〕 A3'],
+    'https://www.uch-movies.tw/upload/other/929768434_2530962470643777_6636214083520634500_n.jpg', 960, 1200, [110, 386, 355, 501]]],
+  ['uch-40fc2a3725ee1714', ['飢餓遊戲：黎明收割', 'A3 抽籤日角色款海報', ['抽籤日角色款 A3 海報（圖 1）', '抽籤日角色款 A3 海報（圖 2）'],
+    'https://www.uch-movies.tw/upload/other/962846312_3015306812172832_3517145799426518666_n.jpg', 1200, 1200, [236, 439, 327, 463], [637, 439, 327, 463]]],
+  ['uch-46fd13d1a6ecf646', ['沙丘：第三部', 'A3 保羅亞崔迪特典海報', ['保羅亞崔迪特典 A3 海報'],
+    'https://www.uch-movies.tw/upload/other/933122622_1874651036913670_2055334904256858849_n.jpg', 1080, 1080, [374, 530, 332, 470]]],
+  ['uch-5556769ffa10a6d6', ['沙丘：第三部', '命運對峙 特殊印刷海報', ['命運對峙 特殊印刷海報'],
+    'https://www.uch-movies.tw/upload/other/S__71401790.jpg', 849, 1200, [249, 370, 342, 484]]],
+  ['uch-5bac95c7295c3321', ['哥吉拉-0.0', '王者基多拉｜特殊工藝 A3 最終限定海報', ['王者基多拉｜特殊工藝 A3 最終限定海報'],
+    'https://www.uch-movies.tw/upload/other/正式上映-第七周特典 (1).jpg', 939, 1200, [141, 518, 229, 324]]],
+  ['uch-70d902a81d263721', ['飢餓遊戲：黎明收割', 'A3 黑密契插畫款花卉香氛海報', ['黑密契插畫款花卉香氛 A3 海報'],
+    'https://www.uch-movies.tw/upload/other/934144323_2091207491854246_6159777874997026503_n.jpg', 1200, 1200, [109, 407, 408, 577]]],
+  ['uch-7401cfd889144960', ['神隱少女', '永遠同在A3特典海報', null,
+    'https://www.uch-movies.tw/upload/other/938566025_1494065059274868_7777913444888986261_n.jpg', 960, 1200, [239, 221, 483, 683]]],
+  ['uch-7587db81534ccea1', ['神隱少女', '不要吃太多 A3 海報及當週特典海報各 1 張', ['不要吃太多 A3 特殊印刷海報', '恢復元氣 A3 特典海報'],
+    'https://www.uch-movies.tw/upload/other/932397223_29464422163176759_2723368398772968457_n.jpg', 644, 644, [129, 230, 152, 216], [292, 250, 248, 175]]],
+  ['uch-7cb937ac1f40cff3', ['庫洛魔法使 劇場版：被封印的卡片', '電影限定海報(小櫻&小可)', ['電影限定海報〔小櫻&小可〕 A3'],
+    'https://www.uch-movies.tw/upload/other/932342705_1630683808217844_1374761347985019523_n.jpg', 960, 1200, [161, 285, 638, 452]]],
+  ['uch-817d5b4823a23a1f', ['飢餓遊戲：黎明收割', 'A3特別限定款工藝海報', ['A3 特別限定款工藝海報（圖 1）', 'A3 特別限定款工藝海報（圖 2）'],
+    'https://www.uch-movies.tw/upload/other/935413106_3037832423254336_1543328223031577446_n.jpg', 1200, 1200, [241, 447, 348, 493], [611, 447, 349, 493]]],
+  ['uch-a088648a0aceef35', ['哥吉拉-0.0', '特殊工藝 A3 海報', ['黑白版特殊工藝 A3 海報'],
+    'https://www.uch-movies.tw/upload/other/社群 (3).png', 960, 1200, [326, 374, 326, 477]]],
+  ['uch-bb0d9f3127582533', ['沙丘3', '命運對峙 海報', ['命運對峙 特殊印刷海報'],
+    'https://www.uch-movies.tw/upload/other/933195475_1596221519201399_8384089176519810605_n.jpg', 1200, 1200, [374, 146, 461, 652]]],
+  ['uch-cab39acac5213662', ['哥吉拉-0.0', '特殊工藝 A3 海報(哥吉拉)', ['哥吉拉特殊工藝 A3 海報'],
+    'https://www.uch-movies.tw/upload/other/932200537_977183215263217_5948819137470434383_n.jpg', 939, 1200, [113, 573, 306, 216]]],
+  ['uch-cc25d3d7c133ff06', ['門當父不對之親家駕到', '前導款 A3 海報特典', null,
+    'https://www.uch-movies.tw/upload/other/1200x1200門當父不對-(二週特典)_工作區域-1_0.jpg', 1200, 1200, [560, 585, 372, 527]]],
+  ['uch-f3503ac359d4b2a9', ['復仇者聯盟：末日崛起', '制霸款A3海報', ['制霸款 A3 海報'],
+    'https://www.uch-movies.tw/upload/other/1080x1350_官方.jpg', 960, 1200, [271, 404, 419, 619]]],
+  ['venice-1056', ['庫洛魔法使 劇場版：被封印的卡片', '小櫻與小可電影限定海報', ['電影限定海報〔小櫻&小可〕 A3']]],
+  ['venice-1062', ['哥吉拉-0.0 黑白版', '特殊工藝 A3 海報', ['黑白版特殊工藝 A3 海報']]],
+  ['venice-1063', ['沙丘：第三部', '保羅亞崔迪特典海報', ['保羅亞崔迪特典 A3 海報']]],
+  ['venice-1065', ['復仇者聯盟：末日崛起', '制霸款 A3 海報', ['制霸款 A3 海報']]],
+  ['venice-1067', ['哥吉拉-0.0', '特殊工藝 A3 最終限定海報', ['王者基多拉｜特殊工藝 A3 最終限定海報']]],
+  ['vieshow-4151', ['沙丘：第三部', '荃妮與 4DX 限定 A3 海報共 2 張', ['荃妮 A3 海報', '4DX 限定 A3 海報'],
+    'https://www.unicornpopcorn.com.tw/ForVsWeb/upload/event/event_20261221004.JPG', 430, 572, [256, 153, 123, 175], [256, 337, 123, 174]]],
+  ['vieshow-4161-w6', ['哥吉拉-0.0', '哥吉拉特殊工藝 A3 海報', ['哥吉拉特殊工藝 A3 海報']]],
+  ['vieshow-4161-w7', ['哥吉拉-0.0', '特殊工藝 A3 最終限定海報', ['王者基多拉｜特殊工藝 A3 最終限定海報']]],
+  ['vieshow-4195', ['哥吉拉-0.0 黑白版', '黑白版特殊工藝 A3 海報', ['黑白版特殊工藝 A3 海報'],
+    'https://www.unicornpopcorn.com.tw/ForVsWeb/upload/event/event_20261209002.jpg', 1448, 1810, [224, 771, 348, 490]]],
+  ['vieshow-4197', ['沙丘：第三部', '命運對峙橫幅特製海報', null,
+    'https://www.unicornpopcorn.com.tw/ForVsWeb/upload/event/event_20261204001.JPG', 430, 572, [45, 342, 340, 160]]],
+  ['vieshow-4209', ['沙丘：第三部', 'IMAX 獨家 A3 海報組，含 2 張', ['IMAX 獨家 A3 海報（圖 1）', 'IMAX 獨家 A3 海報（圖 2）'],
+    'https://www.unicornpopcorn.com.tw/ForVsWeb/upload/event/event_20261221003.JPG', 430, 572, [90, 336, 122, 174], [218, 336, 122, 174]]],
+  ['vieshow-4210', ['沙丘：第三部', '厄莉婭、荃妮與命運對峙 A3 海報共 3 張', ['厄莉婭 A3 海報', '命運對峙 A3 海報', '荃妮 A3 海報'],
+    'https://www.unicornpopcorn.com.tw/ForVsWeb/upload/event/event_20261221005.JPG', 430, 572, [27, 350, 120, 169], [155, 350, 119, 169], [283, 350, 120, 169]]],
+]);
+
 load();
