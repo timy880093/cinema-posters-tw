@@ -59,7 +59,7 @@ async function visit(t, options = {}) {
     assert.deepEqual(errors, []);
   });
   await page.clock.install({time: new Date(now)});
-  await page.route('**/*', route => {
+  await page.route('**/*', async route => {
     const request = route.request();
     const url = request.url();
     requests.push(url);
@@ -70,6 +70,7 @@ async function visit(t, options = {}) {
       return route.fulfill({json: options.snapshot || data()});
     }
     const asset = url.slice(base.length);
+    if (asset === 'ticket.svg' && options.beforeTicket) await options.beforeTicket(page);
     if (url.startsWith(base) && ['index.html', 'ticket.svg', 'styles.css', 'app.js'].includes(asset)) {
       return route.fulfill({path: fileURLToPath(new URL(asset, site))});
     }
@@ -84,12 +85,57 @@ async function visit(t, options = {}) {
   return {page, requests, refs};
 }
 
+async function expand(page, movie) {
+  const toggles = page.getByRole('button', {name: movie, exact: true, expanded: false});
+  for (const toggle of (await toggles.all()).reverse()) await toggle.click();
+}
+
+async function offerIds(page) {
+  await expand(page);
+  return page.locator('article [aria-haspopup="dialog"]').evaluateAll(nodes => nodes.map(n => n.dataset.eventId));
+}
+
+test('同片只列一次，點片名展開海報，鍵盤收回，不混入其他版本', async t => {
+  const {page} = await visit(t, {snapshot: data([
+    {...listing, movie: '星海 -𝟬.𝟬'},
+    {...events[1], movie: '星海-0.0', gift: '夜景海報'},
+    {...listing, id: 'vieshow-black', movie: '星海-0.0 黑白版'},
+  ])});
+  assert.deepEqual(await page.getByRole('heading', {level: 2}).allTextContents(), ['星海 -𝟬.𝟬', '星海-0.0 黑白版']);
+  assert.match(await page.locator('#count').innerText(), /共 2 部電影/);
+  const movie = page.getByRole('button', {name: '星海 -𝟬.𝟬', exact: true});
+  assert.equal(await movie.getAttribute('aria-expanded'), 'false');
+  assert.equal(await page.getByRole('button', {name: /查看星海/}).count(), 0);
+  await movie.click();
+  assert.equal(await movie.getAttribute('aria-expanded'), 'true');
+  assert.equal(await page.getByRole('button', {name: /查看星海/}).count(), 2);
+  assert.ok(await page.getByText('夜景海報', {exact: true}).isVisible());
+  await page.keyboard.press('Space');
+  assert.equal(await movie.getAttribute('aria-expanded'), 'false');
+  assert.ok(await page.getByText('夜景海報', {exact: true}).isHidden());
+});
+
+test('適用日與領取說明分開，分店限公告明列，未知場次不預設為 2D', async t => {
+  const {page} = await visit(t, {snapshot: data([
+    {...listing, venues: ['台北信義'], start: '2026-12-04', end: null, description: '12/11 開放領取，限原購票影城'},
+    {...events[1], sessions: null, start: null, end: null, dates: [], venues: []},
+  ])});
+  await page.getByRole('button', {name: '星海', exact: true}).click();
+  const rows = await page.getByRole('group', {name: listing.gift}).getByRole('button').allInnerTexts();
+  assert.match(rows[0], /威秀影城.*台北信義.*適用日期.*12\/04 起，截止日待確認.*領取方式.*12\/11 開放領取/s);
+  assert.match(rows[1], /場次待確認.*活動日期待確認/s);
+  assert.doesNotMatch(rows[1], /2D|分店|全台|台北信義/);
+  await page.getByLabel('活動日期').fill('2026-12-11');
+  assert.equal(await page.locator('article').count(), 0);
+});
+
 test('本機多條件搜尋不跨館配對，僅命中明載日期及完整有效區間', async t => {
   const {page, requests} = await visit(t);
   const count = async expected => assert.equal(await page.locator('article').count(), expected);
   const search = page.getByRole('searchbox');
   const day = page.getByLabel('活動日期');
-  await count(5);
+  await count(4);
+  await expand(page);
   assert.match(await page.locator('#events').innerText(), /截止日待確認/);
   assert.match(await page.locator('#events').innerText(), /活動日期待確認/);
   await search.fill('臺北甲館 Ｉｍａｘ 星海');
@@ -100,6 +146,7 @@ test('本機多條件搜尋不跨館配對，僅命中明載日期及完整有�
   assert.match(await page.locator('#prompt').innerText(), /指定日期/);
   await search.fill('星海');
   await count(1);
+  await expand(page);
   assert.match(await page.locator('article').innerText(), /2027\/01\/01/);
   await day.fill('2026-12-26');
   await count(0);
@@ -134,7 +181,7 @@ test('片名搜尋忽略官網多出的空白，不更動片名原文', async t 
   const movie = '星海 -𝟬.𝟬';
   const {page} = await visit(t, {snapshot: data([{...listing, movie}])});
   await page.getByRole('searchbox').fill('星海-0.0');
-  assert.deepEqual(await page.locator('article button').allTextContents(), [movie]);
+  assert.deepEqual(await page.locator('article h2').allTextContents(), [movie]);
 });
 
 test('週次以公告欄位精確比對，能組合片名、分店與場次', async t => {
@@ -146,7 +193,7 @@ test('週次以公告欄位精確比對，能組合片名、分店與場次', as
   const search = page.getByRole('searchbox');
   const ids = async text => {
     await search.fill(text);
-    return page.locator('article button').evaluateAll(nodes => nodes.map(n => n.dataset.eventId));
+    return offerIds(page);
   };
   for (const text of ['星海 第7週', '星海第7週', '星海第七週', '第 7 週', '第７周', '第七週',
     '星海-0.0 臺北甲館 ＩＭＡＸ 第七週']) {
@@ -167,7 +214,7 @@ test('片名中的週年不是活動週次，仍能用完整片名查詢', async
     {...listing, id: 'vieshow-seven', week: 7}])});
   for (const text of [movie, '第7週年']) {
     await page.getByRole('searchbox').fill(text);
-    assert.deepEqual(await page.locator('article button').allTextContents(), [movie]);
+    assert.deepEqual(await page.locator('article h2').allTextContents(), [movie]);
   }
 });
 
@@ -179,7 +226,7 @@ test('週次未填時只採用場次開頭明載的正向週次區間', async t 
   const {page} = await visit(t, {snapshot: data(items)});
   for (const text of ['星海第3週', '第四週']) {
     await page.getByRole('searchbox').fill(text);
-    assert.deepEqual(await page.locator('article button').evaluateAll(nodes => nodes.map(n => n.dataset.eventId)),
+    assert.deepEqual(await offerIds(page),
       ['vieshow-0']);
   }
   await page.getByRole('searchbox').fill('第5週');
@@ -188,6 +235,7 @@ test('週次未填時只採用場次開頭明載的正向週次區間', async t 
 
 test('鍵盤開啟明細與原圖，兩次 Escape 依序回到放大鍵及原活動', async t => {
   const {page, refs} = await visit(t);
+  await page.getByRole('button', {name: '星海', exact: true}).press('Enter');
   const open = page.getByRole('button', {name: /查看星海.*IMAX/});
   await open.focus();
   await page.keyboard.press('Enter');
@@ -243,7 +291,7 @@ for (const width of [320, 390, 1440]) {
       }));
       return route.fulfill({json: data()});
     }});
-    assert.equal(await page.locator('article').count(), 5);
+    assert.equal(await page.locator('article').count(), 4);
     assert.ok(await page.locator('footer').isVisible());
     assert.ok(await page.locator('#status').isVisible());
     const shifts = await page.evaluate(async () => {
@@ -257,6 +305,17 @@ for (const width of [320, 390, 1440]) {
     assert.deepEqual(shifts, []);
   });
 }
+
+test('手機缺圖時，票根圖示載入前後的提示文字位置固定', async t => {
+  let top;
+  const {page} = await visit(t, {width: 320, snapshot: data([events[4]]), beforeTicket: async tab => {
+    const hint = tab.getByText('暫無圖片', {exact: true});
+    await hint.waitFor();
+    top ??= (await hint.boundingBox()).y;
+  }});
+  await page.locator('article img').evaluate(img => img.decode());
+  assert.equal((await page.getByText('暫無圖片', {exact: true}).boundingBox()).y, top);
+});
 
 test('空資料仍可從原始公告核對，首次網路失敗可重試', async t => {
   const {page} = await visit(t, {snapshot: data([]), failOnce: true});
@@ -273,6 +332,7 @@ test('壞圖與無圖時保留電影、條件和原文入口', async t => {
   const {page} = await visit(t, {snapshot: data([listing, events[4]]), broken: true});
   await page.getByText('圖片暫時無法載入').waitFor();
   assert.ok(await page.getByText('暫無圖片').isVisible());
+  await expand(page, '星海');
   await page.getByRole('button', {name: /查看星海/}).click();
   await page.locator('#preview').getByText('圖片暫時無法載入').waitFor();
   assert.equal(await page.locator('#official').getAttribute('href'), listing.url);
@@ -289,9 +349,11 @@ test('公告純文字呈現，錯誤協定、帳密、內網、跨來源圖片�
   })));
   snapshot.sources[0].url = invalid[0];
   const {page, requests} = await visit(t, {snapshot});
-  assert.equal(await page.locator('article').count(), invalid.length);
+  assert.equal(await page.locator('article').count(), 1);
+  await expand(page);
+  assert.equal(await page.getByRole('button', {name: /查看<img/}).count(), invalid.length);
   assert.equal(await page.locator('.poster').count(), 0);
-  for (const button of await page.locator('article button').all()) {
+  for (const button of await page.getByRole('button', {name: /查看<img/}).all()) {
     await button.click();
     assert.ok(await page.locator('#official').isHidden());
     assert.ok((await page.locator('#conditions').innerText()).includes(payload));
@@ -320,11 +382,14 @@ test('清單、來源和長片名明細於各寬度均無橫向溢位，按需�
   const {page, refs} = await visit(t, {snapshot: data(items), width: 390});
   await page.locator('article:first-child img.poster[src]').evaluate(img => img.decode());
   assert.ok(refs.length > 0 && refs.length <= 5, '手機不應預載整頁圖片');
+  await expand(page);
+  assert.equal(await page.getByRole('button', {name: /查看某個/}).count(), 35);
   for (const width of [320, 390, 768, 1440]) {
     await page.setViewportSize({width, height: 800});
     const fits = selector => page.locator(selector).evaluate(node => node.scrollWidth <= node.clientWidth);
     assert.ok(await fits('html'), String(width));
-    await page.locator('article button').first().click();
+    assert.ok(await fits('.offer:first-of-type'), String(width));
+    await page.getByRole('button', {name: /查看某個/}).first().click();
     assert.ok(await fits('#detail .dialog-content'));
     assert.equal(await page.locator('#movie').textContent(), longTitle);
     await page.keyboard.press('Escape');
@@ -338,6 +403,7 @@ test('手機切換活動回到明細頂端，橫幅拼圖在原圖模式可看�
   const picture = 'https://www.spot-hs.org.tw/anniversary/anniversary2026/pic007.jpg';
   const fixture = {...events[2], movie: '東京教父', image: picture, description: '放映後憑票領取'.repeat(50)};
   const {page} = await visit(t, {snapshot: data([fixture, listing]), width: 390});
+  await expand(page, '東京教父');
   await page.getByRole('button', {name: /查看東京教父/}).click();
   await page.getByRole('button', {name: '放大特典示意圖'}).click();
   const photo = page.locator('#photo img');
@@ -349,13 +415,48 @@ test('手機切換活動回到明細頂端，橫幅拼圖在原圖模式可看�
   const scroll = () => page.locator('#detail .dialog-content').evaluate(node => node.scrollTop);
   assert.ok(await scroll() > 0);
   await page.keyboard.press('Escape');
+  await expand(page, '星海');
   await page.getByRole('button', {name: /查看星海/}).click();
   assert.equal(await scroll(), 0);
 });
 
+test('電影列顯示影城與海報項數，只讀一張封面，展開才載入各公告自己的圖片', async t => {
+  const second = {...events[1], gift: '夜景海報', image: listing.image + '?night', imageKind: 'gift'};
+  const {page, requests} = await visit(t, {snapshot: data([listing, second]), width: 390});
+  const movie = page.locator('article');
+  assert.match(await movie.innerText(), /威秀影城.*2 項海報/s);
+  assert.equal(await movie.getByText('活動宣傳圖', {exact: true}).count(), 1);
+  await movie.locator('img.poster[src]').evaluate(img => img.decode());
+  assert.ok(!requests.includes(second.image));
+  await movie.getByRole('button', {name: '星海'}).click();
+  const night = page.getByRole('group', {name: '夜景海報'});
+  await night.scrollIntoViewIfNeeded();
+  await night.locator('img.poster[src]').evaluate(img => img.decode());
+  assert.equal(await night.locator('img').getAttribute('src'), second.image);
+  assert.match(await night.innerText(), /特典示意圖/);
+});
+
+test('手機點海報項數即可展開，長片名與場次不截字，適用日期完整列出', async t => {
+  const dates = ['2026-12-22', '2026-12-24', '2026-12-25', '2026-12-28', '2026-12-31'];
+  const {page} = await visit(t, {width: 320, snapshot: data([{
+    ...listing, movie: '星海'.repeat(35), end: dates.at(-1), dates, sessions: 'INFINITY VISION 4DX 3D 特別場，限指定套票',
+    venues: ['信義', '南港', '台中', '台南', '高雄'],
+  }])});
+  const count = page.getByText('1 項海報', {exact: true});
+  const box = await count.boundingBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  const offer = page.getByRole('button', {name: /查看星海/});
+  assert.ok(await offer.isVisible());
+  assert.match(await offer.innerText(), /查看 5 間分店.*12\/22、12\/24、12\/25、12\/28、12\/31/s);
+  assert.ok(await page.locator('article').evaluate(node => [node, ...node.querySelectorAll('button')].every(el =>
+    el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)));
+  await offer.click();
+  assert.match(await page.locator('#conditions').innerText(), /信義、南港、台中、台南、高雄/);
+});
+
 test('手機僅在圖片進入畫面後讀圖，捲動後仍能看見圖種及原圖', async t => {
   const items = Array.from({length: 12}, (_, i) => ({
-    ...listing, id: 'vieshow-' + i, image: listing.image + '?i=' + i, imageKind: 'movie',
+    ...listing, id: 'vieshow-' + i, movie: '星海 ' + i, image: listing.image + '?i=' + i, imageKind: 'movie',
   }));
   const {page} = await visit(t, {snapshot: data(items), width: 390});
   const images = page.locator('article .poster');
@@ -372,6 +473,36 @@ const showtimes = {...spot, id: 'showtimes', name: '秀泰影城', url: 'https:/
 const show = {...listing, source: showtimes.id, url: showtimes.url, imageKind: 'movie',
   image: 'https://assets.showtimes.com.tw/star.jpg'};
 
+test('同名海報集中比較各影城，4DX、IMAX 和 2D 的日期及公告不交叉', async t => {
+  const snapshot = data([
+    {...listing, gift: '星空版 A3 海報'},
+    {...show, id: 'showtimes-star', venues: [], gift: '星空版A3海報', sessions: '4DX 3D 特別場',
+      start: '2026-12-24', end: '2026-12-24'},
+    {...events[1], gift: '夜景海報'},
+  ]);
+  snapshot.sources.push({...showtimes, count: 1});
+  const {page} = await visit(t, {snapshot});
+  await page.getByRole('button', {name: '星海', exact: true}).click();
+  assert.deepEqual(await page.getByRole('heading', {level: 3}).allTextContents(), ['星空版 A3 海報', '夜景海報']);
+  const stars = page.getByRole('group', {name: '星空版 A3 海報'});
+  const rows = await stars.getByRole('button').allInnerTexts();
+  assert.equal(rows.length, 2);
+  assert.match(rows[0], /威秀影城.*IMAX 15:00 場.*12\/22/s);
+  assert.doesNotMatch(rows[0], /秀泰|4DX|12\/24/);
+  assert.match(rows[1], /秀泰影城.*4DX 3D 特別場.*12\/24/s);
+  assert.doesNotMatch(rows[1], /威秀|IMAX|12\/22|分店/);
+  const night = page.getByRole('group', {name: '夜景海報'});
+  assert.match(await night.innerText(), /威秀影城.*數位 2D 特別場.*12\/25.*12\/27.*2027\/01\/01/s);
+  await stars.getByRole('button', {name: /秀泰影城/}).click();
+  assert.equal(await page.locator('#official').getAttribute('href'), showtimes.url);
+  assert.equal(await page.locator('#gift').innerText(), '星空版A3海報');
+  assert.doesNotMatch(await page.locator('#conditions').innerText(), /分店/);
+  await page.keyboard.press('Escape');
+  await page.getByLabel('影城', {exact: true}).selectOption('showtimes');
+  await page.getByLabel('活動日期').fill(listing.start);
+  assert.ok(await page.getByText('找不到符合的活動').isVisible());
+});
+
 test('未篩選先看威秀與秀泰有日期和官網圖的不同電影，篩選後依日期保留同片各場', async t => {
   const items = [
     {...events[2], start: '2026-12-23'},
@@ -385,9 +516,9 @@ test('未篩選先看威秀與秀泰有日期和官網圖的不同電影，篩�
   const snapshot = data(items);
   snapshot.sources.push({...showtimes, count: 3});
   const {page} = await visit(t, {snapshot});
-  const ids = () => page.locator('article button').evaluateAll(nodes => nodes.map(n => n.dataset.eventId));
-  assert.deepEqual(await ids(), ['vieshow-a', 'showtimes-c', 'spot-c', 'vieshow-unsafe',
-    'showtimes-a', 'showtimes-b', 'vieshow-empty']);
+  const ids = () => offerIds(page);
+  assert.deepEqual(await ids(), ['vieshow-a', 'showtimes-a', 'showtimes-b', 'showtimes-c',
+    'spot-c', 'vieshow-unsafe', 'vieshow-empty']);
   assert.deepEqual(await page.locator('#cinema-filter option').evaluateAll(nodes => nodes.map(n => n.value)),
     ['', 'vieshow', 'showtimes', 'spot']);
   await page.getByRole('searchbox').fill('海報');
@@ -401,6 +532,16 @@ test('未篩選先看威秀與秀泰有日期和官網圖的不同電影，篩�
   assert.deepEqual(await ids(), upcoming.slice(2));
 });
 
+test('首頁優先順序只影響電影列，展開仍按適用日排序並提示同名海報需核對圖樣', async t => {
+  const snapshot = data([
+    {...listing, start: '2026-12-28', end: '2026-12-30'},
+    {...events[2], movie: '星海'},
+  ]);
+  const {page} = await visit(t, {snapshot});
+  assert.deepEqual(await offerIds(page), ['spot-c', 'vieshow-a']);
+  assert.match(await page.locator('article').innerText(), /同名海報.*圖樣/);
+});
+
 test('秀泰只有同片時優先挑威秀另一部電影，指定日期後不再優先', async t => {
   const snapshot = data([
     {...events[2], start: listing.start, end: listing.end},
@@ -410,22 +551,23 @@ test('秀泰只有同片時優先挑威秀另一部電影，指定日期後不�
   ]);
   snapshot.sources.push({...showtimes, count: 1});
   const {page} = await visit(t, {snapshot});
-  const films = () => page.locator('article button').allTextContents();
-  assert.deepEqual(await films(), ['晴空', '星海', '八又二分之一', '星海']);
+  const films = () => page.locator('article h2').allTextContents();
+  assert.deepEqual(await films(), ['晴空', '星海', '八又二分之一']);
   await page.getByLabel('活動日期').fill(listing.start);
-  assert.deepEqual(await films(), ['八又二分之一', '星海', '星海']);
+  assert.deepEqual(await films(), ['八又二分之一', '星海']);
 });
 
-test('首頁第一排優先不同電影，同片換週及分館仍可查到全部場次', async t => {
+test('首頁每部電影只列一次，同片換週及分館仍可查到全部場次', async t => {
   const items = ['星海', '星海', '星海', '月影', '銀河', '曙光'].map((movie, i) => ({
     ...listing, id: 'vieshow-m' + i, movie, week: i + 1, venues: ['分館 ' + i],
   }));
   const {page} = await visit(t, {snapshot: data(items)});
-  const labels = await page.locator('article button').allTextContents();
-  assert.deepEqual(labels.slice(0, 4), ['星海', '月影', '銀河', '曙光']);
-  assert.equal(labels.length, items.length);
+  const labels = await page.locator('article h2').allTextContents();
+  assert.deepEqual(labels, ['星海', '月影', '銀河', '曙光']);
+  assert.equal((await offerIds(page)).length, items.length);
   await page.getByRole('searchbox').fill('星海');
-  assert.equal(await page.locator('article').count(), 3);
+  assert.equal(await page.locator('article').count(), 1);
+  assert.deepEqual(await offerIds(page), ['vieshow-m0', 'vieshow-m1', 'vieshow-m2']);
   await page.getByRole('searchbox').fill('星海 分館 2');
   assert.match(await page.locator('article').innerText(), /第 3 週/);
 });
@@ -433,13 +575,16 @@ test('首頁第一排優先不同電影，同片換週及分館仍可查到全�
 for (const remaining of [true, false]) {
   test('台北跨午夜關閉明細，鍵盤焦點回到' + (remaining ? '同一活動' : '結果筆數'), async t => {
     const {page} = await visit(t);
+    const movie = page.getByRole('button', {name: remaining ? '八又二分之一' : '星海', exact: true});
+    await movie.click();
     const opener = page.getByRole('button', {name: remaining ? /查看八又二分之一/ : /查看星海.*IMAX/});
     await opener.focus();
     await page.keyboard.press('Enter');
     await page.clock.fastForward(60_000);
     assert.ok(await page.locator('#detail').isVisible());
     await page.keyboard.press('Escape');
-    await page.getByText('共 4 筆').waitFor();
+    await page.getByText('共 4 部電影 · 4 筆活動').waitFor();
+    assert.equal(await movie.getAttribute('aria-expanded'), 'true');
     const target = remaining ? opener : page.locator('#count');
     assert.ok(await target.evaluate(el => el === document.activeElement));
   });
@@ -458,6 +603,7 @@ test('資料過期可手動重新整理，失敗保留可查資料，成功延�
   await page.getByRole('searchbox').fill('星海');
   await page.getByLabel('影城', {exact: true}).selectOption('vieshow');
   await page.getByLabel('活動日期').fill('2026-12-25');
+  await expand(page);
   await page.clock.fastForward(7_300_000);
   assert.equal(reads(), 1);
   assert.ok(await refresh.isVisible());
@@ -465,7 +611,7 @@ test('資料過期可手動重新整理，失敗保留可查資料，成功延�
   await page.getByText(/重新整理失敗/).waitFor();
   assert.match(await page.locator('article').innerText(), /限量 A3 海報/);
   await refresh.click();
-  await page.getByText('更新後的海報').waitFor();
+  await page.getByRole('heading', {name: '更新後的海報'}).waitFor();
   assert.ok(await refresh.isHidden());
   assert.equal(await page.getByRole('searchbox').inputValue(), '星海');
   assert.equal(await page.getByLabel('活動日期').inputValue(), '2026-12-25');
@@ -498,6 +644,7 @@ test('重複點擊只送一次更新請求，較舊的快照不能覆蓋現有�
   resume();
   await page.getByText(/尚無較新資料/).waitFor();
   assert.ok(await refresh.isEnabled());
+  await expand(page, '星海');
   assert.match(await page.locator('#events').innerText(), /限量 A3 海報/);
   assert.equal(requests.filter(url => url === base + 'data.json').length, 2);
 });
@@ -519,7 +666,8 @@ test('台鋁與光點台北各自只用自家官方圖，純圖清單顯示人�
   const {page} = await visit(t, {snapshot});
   for (const source of items) {
     await page.locator('#cinema-filter').selectOption(source.id);
-    await page.locator('#events h2 button').click();
+    await expand(page);
+    await page.getByRole('button', {name: /查看.*電影，/}).click();
     assert.equal(await page.locator('#official').getAttribute('href'), source.url);
     assert.equal(await page.locator('#preview img').getAttribute('src'), new URL('/example.jpg', source.url).href);
     await page.keyboard.press('Escape');
@@ -542,7 +690,8 @@ test('更新按鈕的無障礙名稱包含畫面上的日期及完整影城狀�
 
 test('放大後可按 Tab 進入有名稱的捲動區域並用方向鍵看完整圖片', async t => {
   const {page} = await visit(t, {width: 390, snapshot: data([{...listing, image: 'https://www.unicornpopcorn.com.tw/wide.jpg'}])});
-  await page.locator('article button').click();
+  await expand(page);
+  await page.getByRole('button', {name: /查看星海/}).click();
   await page.locator('#preview button').click();
   await page.locator('#photo img').evaluate(img => img.decode());
   const region = page.getByRole('region', {name: '星海 活動宣傳圖'});
@@ -587,7 +736,8 @@ test('更新新增斗六與嘉義，同片分館日期分開，禁止借用別�
   for (const item of after.events.slice(1)) {
     await filter.selectOption(item.source);
     await day.fill(item.start);
-    await page.locator('article button').click();
+    await expand(page);
+    await page.getByRole('button', {name: /查看星海/}).click();
     assert.equal(await page.locator('#official').getAttribute('href'), item.url);
     await page.locator('#preview img').evaluate(i => i.decode());
     assert.equal(await page.locator('#preview img').getAttribute('src'), item.image);
@@ -599,7 +749,8 @@ test('更新新增斗六與嘉義，同片分館日期分開，禁止借用別�
   await page.clock.fastForward(7_300_000);
   await refresh.click();
   await page.getByText('暫無圖片', {exact: true}).waitFor();
-  await page.locator('article button').click();
+  await expand(page);
+  await page.getByRole('button', {name: /查看星海/}).click();
   assert.equal(await page.locator('#official').getAttribute('href'), null);
   assert.equal(await page.locator('#preview img.poster').count(), 0);
 });
