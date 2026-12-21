@@ -243,6 +243,29 @@ function film(e) {
 
 const title = e => groupKey(film(e));
 
+// 以完整片單選封面，篩選影城或贈品款式時不換圖
+function movieCovers(events) {
+  const covers = new Map();
+  for (const [name, source, url] of filmPosters) {
+    if (official(url, source, true)) covers.set(groupKey(name), {source, url});
+  }
+  for (const e of events) {
+    const key = title(e);
+    if (covers.has(key) || e.imageKind !== 'movie' || !official(e.image, e.source, true)) continue;
+    // 秀泰特別場的片介可能使用活動版宣傳圖
+    if (e.source === 'showtimes' && /^[^，\s]+場(?:，|$)/.test(e.sessions)) continue;
+    if (e.source === 'spot' && e.image.includes('/anniversary/')) {
+      const rect = anniversaryCovers.get(e.movie);
+      if (rect && e.image === 'https://www.spot-hs.org.tw/anniversary/anniversary2026/pic005.jpg') {
+        covers.set(key, {source: e.source, url: e.image, width: 1240, height: 436, rect});
+      }
+    } else {
+      covers.set(key, {source: e.source, url: e.image});
+    }
+  }
+  return covers;
+}
+
 function posterNames(e) {
   const pair = e.description.match(/含([^、，,]{1,16})、([^、，,]{1,16})兩款特典各乙張/);
   if (e.source === 'spot' && pair && e.gift === 'A3海報1組2張') return [pair[1] + ' A3 海報', pair[2] + ' A3 海報'];
@@ -282,6 +305,7 @@ function designs(e) {
 }
 
 function catalogue(events) {
+  const covers = movieCovers(events);
   const items = events.flatMap(designs);
   // 篩選只改變可查的活動，同款仍可看其他影城已核對的圖樣，圖下標明出處
   const pictures = new Map();
@@ -294,7 +318,10 @@ function catalogue(events) {
       pictures.set(key, art);
     }
   }
-  for (const item of items) item.art = pictures.get(item.key);
+  for (const item of items) {
+    item.cover = covers.get(title(item));
+    item.art = pictures.get(item.key);
+  }
   return items;
 }
 
@@ -312,7 +339,7 @@ function groupBy(entries, key) {
 function sortedEvents(words, filtered) {
   const entries = posters.filter(e => matches(e, words)).sort(order);
   if (filtered) return entries;
-  const candidates = entries.filter(e => (e.dates.length || (e.start && e.end)) && e.art);
+  const candidates = entries.filter(e => (e.dates.length || (e.start && e.end)) && e.cover);
   let [vieshow, showtimes] = preferred.map(id => candidates.find(e => e.source === id));
   if (vieshow && showtimes && title(vieshow) === title(showtimes)) {
     const other = candidates.filter(e => title(e) !== title(vieshow));
@@ -562,15 +589,12 @@ function movieRow(entries, index, expanded) {
   const cinemas = element('p');
   cinemas.id = 'cinemas-' + index;
   cinemas.append(icon('cinema'), element('span', brands.join('、')));
-  const cover = entries.find(e => e.art) || entries[0];
-  const text = element('div');
-  text.append(heading, element('p', cover.name, 'cover-name'));
-  info.append(text, cinemas);
+  info.append(heading, cinemas);
   const badge = element('span', gifts.length + ' 項海報', 'expand');
   badge.id = 'total-' + index;
   badge.append(icon('arrow'));
   toggle.setAttribute('aria-describedby', cinemas.id + ' ' + badge.id);
-  summary.append(thumbnail(cover, 'card'), info, badge);
+  summary.append(thumbnail({art: entries[0].cover}, 'card'), info, badge);
   row.append(summary, offers);
   return row;
 }
@@ -702,6 +726,43 @@ for (const dialog of document.querySelectorAll('dialog')) {
   dialog.querySelector('.close').onclick = () => dialog.close();
   dialog.onclose = refreshTime;
 }
+// 2026/12/22 核對官網片介，按電影版本補足單片主視覺，來源見 docs/SOURCES.md
+const filmPosters = [
+  ['跑趴男孩', 'showtimes', 'https://assets.showtimes.com.tw/images/8192c643dfd74f49ca94f3bb296f8836.jpg'],
+  ['沙丘：第三部', 'showtimes', 'https://assets.showtimes.com.tw/images/a46496fc4ebd88cae114f8bb585f8aa6.jpg'],
+  ['復仇者聯盟：末日崛起', 'showtimes', 'https://assets.showtimes.com.tw/images/6c2a85a3f82a3419a71fcdaed9c40432.jpg'],
+  ['哥吉拉-0.0 黑白版', 'showtimes', 'https://assets.showtimes.com.tw/images/6f2098370bb94b4b6f68cde7d7004911.jpg'],
+  ['我就是洛基', 'showtimes', 'https://assets.showtimes.com.tw/images/ce62709aa9c05616e467155de945c1ad.jpg'],
+  ['袒裎相見', 'showtimes', 'https://assets.showtimes.com.tw/images/aedff49d1952077f635a9c3756071d32.jpg'],
+  ['暴戾夜2', 'showtimes', 'https://assets.showtimes.com.tw/images/fe36f778e68e421fc34e3dbe516499f5.jpg'],
+  ['神隱少女', 'showtimes', 'https://assets.showtimes.com.tw/images/afd8ec0e6ceca38c044fcdba511a9afb.jpg'],
+  ['神隱少女 25 週年', 'showtimes', 'https://assets.showtimes.com.tw/images/afd8ec0e6ceca38c044fcdba511a9afb.jpg'],
+  ['庫洛魔法使 劇場版：被封印的卡片', 'showtimes', 'https://assets.showtimes.com.tw/images/0af9088c346ed4b9e19f731b644b29d7.jpg'],
+  ['歡迎光臨魔法秘境', 'showtimes', 'https://assets.showtimes.com.tw/images/c944d5c226866154abc551dc7c33658f.jpg'],
+  ['飢餓遊戲：黎明收割', 'showtimes', 'https://assets.showtimes.com.tw/images/ef4cd8ae8f0e4028164ade5762df806f.jpg'],
+  ['哥吉拉-0.0', 'showtimes', 'https://assets.showtimes.com.tw/images/d69301e966f687093a96c1f8f318cfe8.jpg'],
+  ['東京教父：4K數位修復版', 'spot', 'https://www.spot-hs.org.tw/movie/movie_images/202012/movie20201215.jpg'],
+  ['無用之人', 'spot', 'https://www.spot-hs.org.tw/movie/movie_images/202701/movie20270103.jpg'],
+  ['深夜的戀人們', 'spot', 'https://www.spot-hs.org.tw/movie/movie_images/202701/movie20270102.jpg'],
+  ['泡泡糖女孩', 'spot', 'https://www.spot-hs.org.tw/movie/movie_images/202612/movie20261209.jpg'],
+  ['南國再見，南國', 'spot', 'https://www.spot-hs.org.tw/movie/movie_images/202612/movie20261206.jpg'],
+  ['海上花', 'spot', 'https://www.spot-hs.org.tw/movie/movie_images/202612/movie20261204.jpg'],
+  ['千禧曼波', 'spot', 'https://www.spot-hs.org.tw/movie/movie_images/202612/movie20261205.jpg'],
+  ['黑球', 'spot', 'https://www.spot-hs.org.tw/movie/movie_images/202610/movie20261017.jpg'],
+  ['蜂蜜幸運草', 'taipei', 'https://www.spot.org.tw/movies/202611/all/Honey.jpg'],
+  ['橫道世之介', 'taipei', 'https://www.spot.org.tw/movies/202602/all/Yonosuke.jpg'],
+  ['Jim Queen：肌情四射', 'chiayi', 'https://www.3d-movies.tw/upload/movies/S_20261021073941czvo.png'],
+  ['悲傷熱帶', 'chiayi', 'https://www.3d-movies.tw/upload/movies/S_20261118110123hc2e.png'],
+  ['暴雪', 'mld', 'https://mldcinema.com.tw/Upload/CMA/Movie/Paper/2026111816324257.jpg'],
+];
+
+const anniversaryCovers = new Map([
+  ['遮蔽的天空', [14, 17, 274, 396]],
+  ['俘虜', [327, 17, 275, 396]],
+  ['裸體午餐', [641, 17, 274, 396]],
+  ['末代皇帝：4K經典數位修復', [963, 27, 255, 381]],
+]);
+
 // 2026/12/22 核對官網，按事件記錄片名、贈品原文、各款名稱、圖址、原圖寬高與各款範圍
 // 範圍為原圖左、上、寬、高與可選的校正角度，保留圖內樣張標記
 const reviewed = new Map([

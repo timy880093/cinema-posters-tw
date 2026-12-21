@@ -113,7 +113,6 @@ article h2 button:focus-visible { outline: none; }
 article:has([aria-expanded="true"]) { --edge: var(--blue); }
 .offers { padding: 0 22px; }
 .offers > p { margin-top: 14px; color: var(--ink); font-size: .875rem; }
-.movie-info .cover-name { margin-top: 4px; font-size: .925rem; }
 .gift { display: grid; grid-template-columns: 158px minmax(0, 1fr); align-items: start; column-gap: 24px; padding: 20px 0; }
 .gift > .thumb { grid-area: 1 / 1 / 3 / 2; }
 .gift:has(.missing) { grid-template-columns: 100px minmax(0, 1fr); }
@@ -135,6 +134,9 @@ article:has([aria-expanded="true"]) { --edge: var(--blue); }
 .thumb small { display: block; font-size: .78rem; margin-top: 4px; }
 .art { position: relative; overflow: hidden; display: grid; place-items: center; background: var(--paper); }
 .thumb .art { grid-template: minmax(0, 1fr) / minmax(0, 1fr); aspect-ratio: 3 / 4; border-radius: 5px; }
+.summary .art:not(.missing) { background: transparent; }
+.summary .art > .poster { width: auto; height: auto; max-width: 100%; max-height: 100%; }
+.summary .art > :is(.poster, .crop) { border-radius: 4px; }
 .thumb .missing { grid-template: none; font-size: .75rem; gap: 5px; }
 .thumb .missing img { width: 48%; }
 .poster { display: block; width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; }
