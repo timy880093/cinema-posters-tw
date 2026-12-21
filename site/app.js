@@ -14,6 +14,8 @@ const hosts = {
   spot: ['www.spot-hs.org.tw'],
   mld: ['mldcinema.com.tw'],
   taipei: ['www.spot.org.tw'],
+  uch: ['www.uch-movies.tw'],
+  chiayi: ['www.3d-movies.tw'],
 };
 const preferred = ['vieshow', 'showtimes'];
 const kinds = {gift: '特典示意圖', announcement: '活動宣傳圖', movie: '電影主視覺'};
@@ -511,7 +513,7 @@ async function load() {
       $('#updated').textContent = '暫無資料';
       message('暫時讀不到海報資訊', '請確認網路連線，或稍後再試', '重新載入', load);
     } else {
-      staleMessage.textContent = '重新整理失敗，仍可查詢上次的資料';
+      staleMessage.textContent = '重新整理失敗，仍可查詢上次的資料。若持續失敗，請重新載入網頁';
     }
   } finally {
     refresh.ariaDisabled = 'false';
