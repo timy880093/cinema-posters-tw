@@ -18,3 +18,7 @@
 GitHub Pages 上的 HTML 可以用 meta 設定大部分 CSP，但 [frame-ancestors 不支援 meta](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/frame-ancestors)，不能宣稱有自訂 WAF、防框架回應標頭或無限 DDoS 承載能力，網站不提供敏感互動，若需額外標頭應更換支援的靜態平台
 
 做法參考 [OWASP 跨站腳本防禦](https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html)、[OWASP 伺服器端請求防護](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html) 與 [GitHub Actions 安全使用](https://docs.github.com/en/actions/reference/security/secure-use)，僅在本專案離線測試防禦，不對影城或外部平台做攻擊測試
+
+主線要求走 PR、禁止強推與刪除，含管理者，單人維護的庫以實際非作者審查記錄及 CI 為合併依據，未要求同一帳號自我核准
+
+擷取作業唯讀，寫入作業僅有固定快照所需的內容權限，部署作業才有 Pages、OIDC 所需權限，限制主線環境，不執行未信任資料與產物，寫入與部署前均核實目前提交與版本
