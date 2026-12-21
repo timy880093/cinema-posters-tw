@@ -320,12 +320,82 @@ test('手機缺圖時，票根圖示載入前後的提示文字位置固定', as
 test('空資料仍可從原始公告核對，首次網路失敗可重試', async t => {
   const {page} = await visit(t, {snapshot: data([]), failOnce: true});
   assert.ok(await page.getByText('暫時讀不到海報資訊').isVisible());
+  assert.equal(await page.locator('#periods button:disabled').count(), 3);
   assert.ok(await page.locator('footer').isVisible());
   await page.getByText('重新載入').click();
   await page.getByText('目前沒有近期活動').waitFor();
+  assert.equal(await page.locator('#periods button:enabled').count(), 3);
   assert.ok(await page.locator('footer').isVisible());
   await page.getByText('查看資料來源').click();
   assert.equal(await page.locator('#source-list a').count(), 2);
+});
+
+test('配色預設跟隨系統，手動切換保留查詢、展開狀態及下次開啟的選擇', async t => {
+  const {page, requests} = await visit(t, {width: 320});
+  const scheme = () => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme);
+  await page.emulateMedia({colorScheme: 'light'});
+  assert.equal(await scheme(), 'light');
+  await page.getByRole('searchbox').fill('星海');
+  await expand(page);
+  const paper = () => page.locator('article').evaluate(el => getComputedStyle(el).backgroundColor);
+  const light = await paper();
+  await page.emulateMedia({colorScheme: 'dark'});
+  await page.getByRole('button', {name: '切換至淺色模式'}).waitFor();
+  assert.equal(await scheme(), 'dark');
+  assert.notEqual(await paper(), light);
+  await page.getByRole('button', {name: '切換至淺色模式'}).click();
+  assert.equal(await paper(), light);
+  assert.equal(await page.getByRole('searchbox').inputValue(), '星海');
+  assert.ok(await page.locator('.offers').isVisible());
+  assert.equal(requests.filter(url => url.endsWith('data.json')).length, 1);
+  await page.reload();
+  const dark = page.getByRole('button', {name: '切換至深色模式'});
+  await dark.focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await scheme(), 'dark');
+  await page.emulateMedia({colorScheme: 'light'});
+  await dark.waitFor();
+  assert.equal(await scheme(), 'light');
+});
+
+test('窄版篩選欄容得下搜尋提示與選中的完整影城名', async t => {
+  const {page} = await visit(t);
+  await page.getByLabel('影城', {exact: true}).selectOption('spot');
+  for (const width of [320, 371, 390, 701, 768, 860]) {
+    await page.setViewportSize({width, height: 700});
+    const clipped = await page.locator('#query, #cinema-filter').evaluateAll(fields => fields.filter(field => {
+      const style = getComputedStyle(field);
+      const measure = document.createElement('canvas').getContext('2d');
+      measure.font = style.fontSize + ' ' + style.fontFamily;
+      const label = field.placeholder || field.selectedOptions[0].text;
+      const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+      return measure.measureText(label).width + padding > field.getBoundingClientRect().width;
+    }).map(field => field.id));
+    assert.deepEqual(clipped, [], String(width));
+  }
+});
+
+test('瀏覽器拒絕儲存偏好時仍可切換配色和搜尋', async t => {
+  const {page} = await visit(t);
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {get() { throw new Error('禁止存取'); }});
+  });
+  await page.emulateMedia({colorScheme: 'light'});
+  await page.reload();
+  await page.getByRole('button', {name: '切換至深色模式'}).click();
+  await page.getByRole('button', {name: '切換至淺色模式'}).waitFor();
+  await page.getByRole('searchbox').fill('星海');
+  assert.equal(await page.locator('article').count(), 1);
+});
+
+test('儲存的配色值無效時仍跟隨系統', async t => {
+  const {page} = await visit(t);
+  await page.evaluate(() => localStorage.setItem('cinema-posters-theme', 'unknown'));
+  await page.emulateMedia({colorScheme: 'dark'});
+  await page.reload();
+  await page.getByRole('button', {name: '切換至淺色模式'}).waitFor();
+  await page.emulateMedia({colorScheme: 'light'});
+  await page.getByRole('button', {name: '切換至深色模式'}).waitFor();
 });
 
 test('壞圖與無圖時保留電影、條件和原文入口', async t => {
@@ -703,6 +773,21 @@ test('放大後可按 Tab 進入有名稱的捲動區域並用方向鍵看完整
   await page.waitForFunction(() => document.querySelector('#photo .dialog-content').scrollLeft > 0);
   await page.keyboard.press('Escape');
   assert.ok(await page.locator('#preview button').evaluate(el => document.activeElement === el));
+});
+
+test('手機放大圖片時長片名保留完整讀屏名稱，不擠掉圖片與關閉鍵', async t => {
+  const movie = '星海'.repeat(120);
+  const {page} = await visit(t, {width: 320, snapshot: data([{...listing, movie}])});
+  await expand(page);
+  await page.locator('.offer').click();
+  await page.locator('#preview button').click();
+  const region = page.getByRole('region', {name: movie + ' 活動宣傳圖', exact: true});
+  for (const [width, height] of [[320, 568], [568, 320]]) {
+    await page.setViewportSize({width, height});
+    assert.ok(await region.evaluate(el => el.clientHeight >= innerHeight / 2));
+    const close = await page.getByRole('button', {name: '關閉大圖'}).boundingBox();
+    assert.ok(close.y >= 0 && close.y + close.height <= height);
+  }
 });
 
 test('更新新增斗六與嘉義，同片分館日期分開，禁止借用別館圖址和連結', async t => {

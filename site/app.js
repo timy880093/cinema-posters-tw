@@ -2,6 +2,44 @@
 'use strict';
 
 const $ = selector => document.querySelector(selector);
+
+function setupTheme() {
+  const button = $('#theme');
+  const system = matchMedia('(prefers-color-scheme: dark)');
+  const key = 'cinema-posters-theme';
+  let preference;
+  try {
+    const saved = localStorage.getItem(key);
+    if (saved === 'dark' || saved === 'light') preference = saved;
+  } catch {
+    // 瀏覽器禁止儲存時，仍可在本頁切換
+  }
+  function apply() {
+    const dark = preference ? preference === 'dark' : system.matches;
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    button.title = dark ? '切換至淺色模式' : '切換至深色模式';
+    button.setAttribute('aria-label', button.title);
+    button.querySelector('use').setAttribute('href', dark ? '#sun' : '#moon');
+  }
+  button.onclick = () => {
+    const dark = document.documentElement.dataset.theme !== 'dark';
+    // 切回系統目前的配色時，恢復自動跟隨
+    preference = dark === system.matches ? null : dark ? 'dark' : 'light';
+    apply();
+    try {
+      if (preference) localStorage.setItem(key, preference);
+      else localStorage.removeItem(key);
+    } catch {
+      // 保留本頁選擇
+    }
+  };
+  system.addEventListener('change', apply);
+  apply();
+  button.hidden = false;
+}
+
+setupTheme();
+
 const hosts = {
   broadway: ['www.broadway-cineplex.com.tw'],
   vieshow: ['www.vscinemas.com.tw', 'www.unicornpopcorn.com.tw'],
@@ -527,7 +565,7 @@ function render() {
   if (entries.length) return;
   if (filtered) {
     const source = sources.get(cinema.value);
-    const hint = source && sourceState(source) !== '已更新' ? '此影城' + sourceState(source) + '，可從資料來源查看原公告' :
+    const hint = source && sourceState(source) !== '已更新' ? '此影城' + sourceState(source) + '，可點頁首更新狀態查看原公告' :
       date.value ? '指定日期只列出官網已明載的適用日期' : '試試其他片名，或放寬影城與日期條件';
     message('找不到符合的活動', hint, '清除所有條件', reset);
   } else {
@@ -571,6 +609,7 @@ async function load() {
     if (sources.has(selected)) cinema.value = selected;
     if (first) {
       $('#filters').disabled = $('#status').disabled = false;
+      for (const button of $('#periods').children) button.disabled = false;
       setInterval(refreshTime, 60_000);
       document.addEventListener('visibilitychange', refreshTime);
     }
@@ -599,7 +638,6 @@ date.onchange = () => {
 };
 for (const button of $('#periods').children) {
   button.onclick = () => {
-    if (!snapshot) return;
     period = button.dataset.period;
     date.value = '';
     render();
