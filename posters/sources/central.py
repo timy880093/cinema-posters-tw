@@ -2,7 +2,7 @@
 
 from datetime import date, timedelta
 import re
-from urllib.parse import urljoin
+from urllib.parse import quote, urljoin
 
 from bs4 import BeautifulSoup
 
@@ -13,6 +13,7 @@ from .programme import picture, result
 
 DETAIL = re.compile(r"/?shownews\.aspx\?getId=[A-F0-9]{16}&getId1=([A-F0-9]{16})")
 IMAGE = re.compile(r"/?upload/news/S_[a-z0-9_-]{1,64}\.(?:jpg|jpeg|png|webp)", re.I)
+DETAIL_IMAGE = re.compile(r"https?://([^/]+)(/upload/other/[\u4e00-\u9fffA-Za-z0-9 _()-]{1,120}\.(?i:jpg|jpeg|png|webp))")
 DAY = r"(?:20\d\d/)?\d{1,2}[/月]\d{1,2}日?(?:\s*\([一二三四五六日]\))?"
 SPAN = re.compile(rf"(?<!\d){DAY}(?:\s*[-~至到、—–]\s*{DAY})*(?:\s*起)?")
 POSTER = re.compile(r"[「【]([^「」【】]{0,75}海報[^「」【】]{0,24})[】」]")
@@ -189,6 +190,18 @@ def _summary(title, body, special, product, pickup):
     return "，".join(notes)
 
 
+def _detail_image(box, source, product):
+    paths = []
+    for img in box.select(".text_editor img[src]"):
+        match = DETAIL_IMAGE.fullmatch(img["src"])
+        if match and match[1] == source.host:
+            paths.append(match[2])
+    # 商品套組第二張是贈品公告，站外表情圖不計入張數
+    if len(paths) == 1 or (product and len(paths) == 2):
+        return f"https://{source.host}" + quote(paths[-1], safe="/()")
+    return None
+
+
 def _detail(fetch, source, venue, entry):
     key, (url, title, published, src) = entry
     page = BeautifulSoup(fetch(url), "html.parser")
@@ -222,7 +235,7 @@ def _detail(fetch, source, venue, entry):
         "start": start, "end": end, "dates": dates, "venues": [venue],
         "sessions": _sessions(text, special, product),
         "description": _summary(title, body, special, product, pickup), "url": url,
-        **picture(source, url, src, "announcement"),
+        **picture(source, url, _detail_image(box, source, product) or src, "announcement"),
     }
     return [(published, title, event, followup, "海報兌換券" in body)]
 

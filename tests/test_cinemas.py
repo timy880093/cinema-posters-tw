@@ -47,6 +47,29 @@ class CalendarTests(unittest.TestCase):
 
 
 class WordingTests(unittest.TestCase):
+    def test_quoted_design_keeps_the_poster_size_and_edition(self):
+        for body, gift in (
+            ("購票贈「星空款」Ａ３ 海報", "星空款 A3 海報"),
+            ("購票即贈 A2【黃昏版】工藝海報", "A2 黃昏版 工藝海報"),
+            ("贈「星空款」A3海報及「滿月款」A3海報", "星空款 A3海報、滿月款 A3海報"),
+            ("贈「星空款 A3 原文海報」", "星空款 A3 原文海報"),
+        ):
+            with self.subTest(body=body):
+                item = announcement("sk-1", sk.INDEX, "《天光》首週特典", body, TODAY)
+                self.assertEqual(item["gift"], gift)
+
+    def test_unrelated_labels_are_not_poster_names(self):
+        for body in (
+            "購票贈【天光劇場版】A3 海報",
+            "購票贈「星空款」明信片及 A3 海報",
+            "限「星空特別場」A3 海報兌換",
+            "購票贈 A3 海報。另有「星空款」海報供欣賞",
+            "購票贈「星空款」海報袋與 A3 海報",
+        ):
+            with self.subTest(body=body):
+                item = announcement("sk-1", sk.INDEX, "《天光劇場版》首週特典", body, TODAY)
+                self.assertEqual(item["gift"], "A3 海報")
+
     def test_other_terms_do_not_contradict_gift(self):
         event = announcement("sk-1", sk.INDEX, "《天光》首週特典",
                              "購票一張即可獲得A3海報，數量有限，不提供保留服務", TODAY)

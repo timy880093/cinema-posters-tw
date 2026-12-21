@@ -32,8 +32,7 @@ def listing(*rows, more=False):
 
 def detail(body=BODY, title=TITLE, day="2026.12.18"):
     return (f'<section class="show_box"><div class="show_title">{title}</div>'
-            f'<div class="show_date">{day}</div><div class="text_editor">{body}'
-            '<img src="http://example.com/unrelated.jpg"></div></section>')
+            f'<div class="show_date">{day}</div><div class="text_editor">{body}</div></section>')
 
 
 def collect(pages, source="uch"):
@@ -56,6 +55,39 @@ def single(body=BODY, title=TITLE, source="uch"):
 
 
 class CentralCinemasTest(unittest.TestCase):
+    def test_full_detail_picture_replaces_thumbnail_over_https(self):
+        for code, protocol in (("uch", "http"), ("chiayi", "https")):
+            host = SOURCES[code].host
+            src = f"{protocol}://{host}/upload/other/雲端-A3_圖 (1).jpg"
+            event, = single(BODY + f'<img src="{src}"><img src="https://example.com/emoji.png">', source=code)
+            self.assertEqual(event["image"], f"https://{host}/upload/other/"
+                             "%E9%9B%B2%E7%AB%AF-A3_%E5%9C%96%20(1).jpg")
+            self.assertEqual(event["imageKind"], "announcement")
+            validate_event(dict(event, source=code, origin="automatic", checkedAt="2026-12-21T01:00:00Z"))
+
+    def test_only_two_image_product_offers_select_the_second_picture(self):
+        images = ('<img src="https://www.uch-movies.tw/upload/other/cup.jpg">'
+                  '<img src="http://www.uch-movies.tw/upload/other/poster.png">')
+        product = "直購價 $300，額外贈送【星光】海報"
+        item, = single(product + images)
+        self.assertEqual(item["image"], "https://www.uch-movies.tw/upload/other/poster.png")
+        self.assertEqual(item["imageKind"], "announcement")
+        for body in (BODY + images, product + images + '<img src="https://www.uch-movies.tw/upload/other/a.jpg">'):
+            item, = single(body)
+            self.assertEqual(item["image"], "https://www.uch-movies.tw/upload/news/S_1234.jpg")
+
+    def test_untrusted_detail_images_keep_the_list_picture(self):
+        base = "https://www.uch-movies.tw/upload/other/"
+        for src in (
+            "http://example.com/unrelated.jpg", "https://www.3d-movies.tw/upload/other/a.jpg",
+            "https://a:b@www.uch-movies.tw/upload/other/a.jpg", "/upload/other/a.jpg",
+            base + "../a.jpg", base + "sub/a.jpg", base + "a%2Fb.jpg", base + r"a\b.jpg",
+            base + "a.svg", base + "a.jpg?x", base + "a.jpg#x", base + "a\nb.jpg",
+        ):
+            with self.subTest(src=src):
+                item, = single(BODY + f'<img src="{src}">')
+                self.assertEqual(item["image"], "https://www.uch-movies.tw/upload/news/S_1234.jpg")
+
     def test_two_hosts_use_their_own_list_picture_and_venue(self):
         for code, host, venue in (("uch", "www.uch-movies.tw", "斗六環球中華影城"),
                                   ("chiayi", "www.3d-movies.tw", "嘉義嘉年華影城")):

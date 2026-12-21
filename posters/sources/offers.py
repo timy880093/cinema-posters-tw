@@ -17,6 +17,8 @@ WEEK = re.compile(r"(?:首|第\s*([一二三四五六七八九十\d]{1,3})\s*)[�
 NO_GIFT = re.compile(r"(?:不(?:再|另|會)?(?:贈送?|送|提供|含)|未贈|無)[^,。]{0,12}海報|"
                      r"海報(?:展示|設計|比賽|展覽)|(?:海報|贈品).{0,8}(?:已贈完|已送完|已兌換完畢|已售罄)")
 BONUS = re.compile(r"領取|兌換|加購|套票|套餐|贈送?|特典|購票禮|隨票|即(?:可)?(?:獲得|得)|隨票送|買.{0,12}送|入場禮")
+DESIGN = re.compile(r"(?:([AB]\d)\s*)?[「【〖]([^「」【】〖〗]{1,30}[款版])[」】〗]\s*"
+                    r"((?:[AB]\d\s*)?(?:限定|工藝|特殊印刷|特典)?海報)(?!袋|收納|保護)", re.I)
 FORMATS = re.compile(r"INFINITY VISION|IMAX(?:\s*(?:2D|3D))?|4DX(?:\s*3D)?|TITAN(?: SCREEN)?|"
                      r"Dolby Cinema|(?:數位\s*)?[23]D|特別場|指定場次|任一版本|不限場次|首映場", re.I)
 
@@ -168,6 +170,13 @@ def announcement(key, page, title, body, anchor, image=None, venues=None):
     if start and (screening := re.search(r"(\d{1,2}:\d{2})\s*(?:場次|放映|特別場)", text)):
         formats.append(screening[1])
     named_gifts = re.findall(r"[「【〖]([^「」【】〖〗]{0,60}海報[^「」【】〖〗]{0,24})[」】〗]", text)
+    if not named_gifts:
+        # 有些公告只將款名括起來，尺寸與海報二字寫在引號外
+        for part in clauses:
+            if BONUS.search(part):
+                for size, name, poster in DESIGN.findall(part):
+                    if name != movie:
+                        named_gifts.append(f"{size} {name} {poster}".strip())
     gift = "、".join(dict.fromkeys(named_gifts)) if named_gifts else (
         "A3 海報" if re.search(r"A3.{0,16}海報|海報.{0,6}A3", text, re.I) else "電影海報"
     )
