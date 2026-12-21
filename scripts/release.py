@@ -68,7 +68,7 @@ def previous():
     path = Path("previous/data.json")
     path.parent.mkdir(exist_ok=True)
     path.write_bytes(data)
-    read_snapshot(path)
+    read_snapshot(path, allow_original=True)
     output(blob=blob)
 
 
@@ -99,13 +99,14 @@ def write():
     check_main()
     blob, before = current_file()
     old = json.loads(before.decode("utf-8"), object_pairs_hook=unique_object)
-    validate_snapshot(old)
+    validate_snapshot(old, allow_original=True)
     require(DATA.is_file() and not DATA.is_symlink(), "不接受非一般檔案")
-    latest = read_snapshot(DATA)
+    republish = os.environ.get("REPUBLISH") == "true"
+    latest = read_snapshot(DATA, allow_original=republish)
     manual, removed = read_verified()
     require(not any(e["id"] in removed for e in latest["events"]), "新快照含下架項目")
     content = DATA.read_bytes()
-    if os.environ.get("REPUBLISH") == "true" or blob != os.environ["PREVIOUS_BLOB"]:
+    if republish or blob != os.environ["PREVIOUS_BLOB"]:
         # 寫入後若上傳或部署失敗，只有與已存版本完全相同的成品可以重送
         require(content == before, "前版已變動或重發內容不符，不覆蓋其他更新")
         stage(content)

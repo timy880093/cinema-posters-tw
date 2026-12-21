@@ -27,9 +27,9 @@ def read_json(path: Path):
     return json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object)
 
 
-def read_snapshot(path: Path) -> dict:
+def read_snapshot(path: Path, *, allow_original: bool = False) -> dict:
     snapshot = read_json(path)
-    validate_snapshot(snapshot)
+    validate_snapshot(snapshot, allow_original=allow_original)
     require(snapshot["generatedAt"] <= utc_now(), "快照時間晚於現在")
     return snapshot
 
@@ -83,9 +83,9 @@ def main(argv=None) -> int:
     try:
         previous = None
         if args.validate:
-            snapshot = read_snapshot(args.validate)
+            snapshot = read_snapshot(args.validate, allow_original=True)
         else:
-            previous = read_snapshot(args.previous) if args.previous else None
+            previous = read_snapshot(args.previous, allow_original=True) if args.previous else None
             manual, withdrawn = read_verified()
             snapshot = refresh(previous, manual, withdrawn)
             write_snapshot(args.output, snapshot)

@@ -10,6 +10,11 @@ from .registry import SOURCES, Source
 MAX_BYTES = 900 * 1024
 MAX_EVENTS = 700
 MAX_PER_SOURCE = 256
+# 舊名單只用於讀回已發布的檔案，不能依傳入檔自行推定哪些影城可缺
+ORIGINAL_SOURCES = frozenset({
+    "broadway", "vieshow", "showtimes", "ambassador", "sk", "miramar", "miranew",
+    "in89", "venice", "spot", "mld", "taipei",
+})
 EVENT_FIELDS = set(
     "id source movie gift week start end dates venues sessions description "
     "url image imageKind checkedAt origin".split()
@@ -104,7 +109,7 @@ def validate_event(event: dict) -> None:
         require(event["imageKind"] in ("gift", "announcement", "movie"), "圖種錯誤")
 
 
-def validate_snapshot(snapshot: dict) -> None:
+def validate_snapshot(snapshot: dict, *, allow_original: bool = False) -> None:
     require(isinstance(snapshot, dict) and snapshot.keys() ==
             {"version", "generatedAt", "sources", "events"}, "快照欄位錯誤")
     require(type(snapshot["version"]) is int and snapshot["version"] == 1, "版本不符")
@@ -119,13 +124,17 @@ def validate_snapshot(snapshot: dict) -> None:
     require(len({e["id"] for e in events}) == len(events), "重複事件識別碼")
     counts = Counter(e["source"] for e in events)
     reports = snapshot["sources"]
-    require(isinstance(reports, list) and len(reports) == len(SOURCES), "來源清單不完整")
+    require(isinstance(reports, list), "來源清單格式錯誤")
+    expected = SOURCES.keys()
+    if allow_original and len(reports) == len(ORIGINAL_SOURCES):
+        expected = ORIGINAL_SOURCES
+    require(len(reports) == len(expected) and counts.keys() <= expected, "來源清單不完整")
     seen = set()
     for report in reports:
         require(isinstance(report, dict) and report.keys() ==
                 {"id", "name", "url", "status", "lastSuccessAt", "count"}, "來源欄位錯誤")
         key = text(report["id"], 32)
-        require(key in SOURCES and key not in seen, "未知或重複的來源")
+        require(key in expected and key not in seen, "未知或重複的來源")
         seen.add(key)
         source = SOURCES[key]
         require(report["url"] == source.url and report["name"] == source.name, "來源資料不符")
