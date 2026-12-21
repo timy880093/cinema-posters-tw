@@ -20,6 +20,7 @@ class Source:
 SOURCES = {
     source.id: source
     for source in (
+        Source("broadway", "百老匯影城", "https://www.broadway-cineplex.com.tw/news.html"),
         Source("vieshow", "威秀影城", "https://www.vscinemas.com.tw/event/index.aspx",
                ("www.unicornpopcorn.com.tw",)),
         Source("showtimes", "秀泰影城", "https://www.showtimes.com.tw/programs/",

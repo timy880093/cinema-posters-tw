@@ -2,6 +2,7 @@
 
 const $ = selector => document.querySelector(selector);
 const hosts = {
+  broadway: ['www.broadway-cineplex.com.tw'],
   vieshow: ['www.vscinemas.com.tw', 'www.unicornpopcorn.com.tw'],
   showtimes: ['www.showtimes.com.tw', 'assets.showtimes.com.tw'],
   ambassador: ['www.ambassador.com.tw'],
