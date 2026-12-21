@@ -49,3 +49,24 @@ P6 實站查核時另找到兩家台灣影城具備明確贈品及分週辦法�
 2. P1 管線採完整取代、部分按鍵更新、人工重建、撤除優先，含故障期間的緊急下架及舊項期限，P2、P4 逐來源核對真實資料，P3 驗證實際圖片類型和載入
 3. 每一張 PR 合併前都要非作者審查與最新版本測試，CI 建立前附可重現本機證據，CI 可用後設為必要檢查，P6 再做整體核驗
 4. P5 防止舊工作覆寫新主線，區分讀取、寫入及部署權限，線上核對資料版本，P6 交付各來源逐一結果與被拒或待核項目，不把手工資料當成排程成功
+
+## R3 補充計畫，排程延遲時維持更新
+
+2026/12/22 00:34 查核，發布工作已在預設分支啟用，23:17、00:17 兩個時段都還沒有原生排程紀錄。主線合併和手動重送均成功，不能據此認定每小時排程已執行
+
+GitHub [明載原生排程可能延遲或漏跑](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)，[公開庫可用等待計時](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments#wait-timer)，[不建立部署紀錄仍可等待](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/control-deployments#using-environments-without-deployments)。以下是本專案搭配這些功能的設計，平台沒有提供準點保證
+
+1. 保留每小時第 17 分的原生排程。另以有限的發布檢查補上未更新的時段，不另開帳號、不提供個人存取權杖、不占用執行器空等。兩者仍在同一平台，無法涵蓋整個 Actions 故障
+2. 在獨立工作樹實作每批最多 24 次的檢查，每次等候 60 分鐘，最多同時執行一個。每天兩次申請下一批，另可手動啟動。使用獨立並行群組，只保留一個執行中及一個待執行批次，不自我觸發。正式發布繼續共用單一既有群組
+3. 等待環境只允許主線，不放機密。檢查工作只讀，僅真正需要補位時的獨立工作取得短期 `actions: write` 向[本庫既有發布工作發出指定分支的請求](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event)，不能執行外來程式、改動原始碼或直接發布網站。保留停用和取消方式
+4. 以台灣曆時每小時一份有效公開資料為目標。若發布工作正在進行，先交給該次處理。有資料寫入但尚未上線時不得當作成功。原生排程和補位進入正式發布群組後再次核對，這個小時的有效資料已上線才略過，主線改版與明確的手動操作仍可照常執行
+5. 先寫測試覆蓋跨小時、錯誤資料、已寫未發布、兩次同時觸發、停用、錯誤計時和權限，先以三輪短等待測試 GitHub 是否逐次延後，不抓官網、不寫快照。若平台合併等待、計時未生效或不符限制，停止啟用並修訂方案
+6. 確認短測試通過後才開正式補位，查驗真實等待時間、觸發原因、取回官網、資料寫入與正式站版本。原生 `schedule`、補位 `workflow_dispatch`、手動重送與程式更新分開記錄，若任一途徑沒有實證須明說
+
+### 補位審查後的限制
+
+- 每一輪都是一個獨立的[可重用工作流程](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations#access-and-permissions-for-nested-workflows)，先記下開始時間，再等待、查核、決定本輪是否需要派送，不等整批結束才派送。呼叫層列出最小權限上限，各工作再縮減，派送工作不簽出程式或讀取官網
+- 矩陣使用 [`max-parallel: 1` 與 `fail-fast: false`](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idstrategyfail-fast)，單次故障要留紀錄，不能取消尚未進行的檢查。核對每輪開始和獲派執行器的時間，演練中間故障後下一輪仍能執行，不把整批耗時當成每輪符合等待的證據
+- 等待不足不得派送，停用時一併取消正在等待與排隊的批次。若補位已送出，仍可在原發布工作中獨立取消。後續批次也依賴 GitHub 的排程服務，若長期未觸發，當前有限批次結束後可能停更
+
+等待途中若有主線變更，派送目標始終是最新 `main`，已過時的發布工作無權蓋過新版本，也不應阻止補位。兩次自動請求先後進入正式群組時，第一次已成功發布則第二次略過，線上版本仍不同時應重發或恢復更新
