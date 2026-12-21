@@ -4,6 +4,7 @@
 
 | 代碼 | 官網 | 取材與風險 |
 | --- | --- | --- |
+| broadway | [百老匯影城](https://www.broadway-cineplex.com.tw/news.html) | 官方公開影城活動列表與單筆公告，僅特典標題不足以證明有海報，不讀會員資訊 |
 | vieshow | [威秀影城](https://www.vscinemas.com.tw/event/index.aspx) | 電影活動與詳情，同頁多週與特殊廳，部分環境回 403 |
 | showtimes | [秀泰影城](https://www.showtimes.com.tw/programs/) | 逐片官網介紹中的特別場、套票、贈品與日期，排除僅寫電影海報的圖片替代文字 |
 | ambassador | [國賓影城](https://www.ambassador.com.tw/home/EventList) | 好康及公告詳情，排除餐飲與非海報贈品 |
