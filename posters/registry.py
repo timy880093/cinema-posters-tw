@@ -36,5 +36,7 @@ SOURCES = {
         Source("spot", "光點華山電影館", "https://www.spot-hs.org.tw/news/events.html"),
         Source("mld", "MLD 台鋁影城", "https://mldcinema.com.tw/topicList.php"),
         Source("taipei", "光點台北", "https://www.spot.org.tw/news_events/news.html"),
+        Source("uch", "環球中華影城", "https://www.uch-movies.tw/news.aspx"),
+        Source("chiayi", "嘉年華影城", "https://www.3d-movies.tw/news.aspx"),
     )
 }

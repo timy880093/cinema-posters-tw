@@ -150,6 +150,34 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual({row["id"] for row in result["events"]},
                          {"spot-keep", "spot-just", "spot-later"})
 
+    def test_original_catalog_upgrades_without_losing_a_failed_source(self):
+        before = self.run_round()
+        before["sources"] = [s for s in before["sources"] if s["id"] not in {"uch", "chiayi"}]
+        self.assertEqual(len(before["sources"]), 12)
+        self.now.return_value = LATER
+        self.answers = {"uch": ([activity("uch-next")], True)}
+        with tempfile.TemporaryDirectory() as directory, patch(
+                "posters.__main__.read_verified", return_value=([], set())), \
+                redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            previous = Path(directory) / "previous.json"
+            output = Path(directory) / "new.json"
+            previous.write_text(json.dumps(before))
+            self.assertEqual(main(["--validate", str(previous)]), 0)
+            args = ["--previous", str(previous), "--output", str(output)]
+            self.assertEqual(main(args), 0)
+            after = json.loads(output.read_bytes())
+            validate_snapshot(after)
+            self.assertEqual(len(after["sources"]), len(SOURCES))
+            self.assertIn(before["events"][0], after["events"])
+            self.assertEqual(report(after)["lastSuccessAt"], TIME)
+            self.assertEqual(report(after, "uch")["count"], 1)
+            self.assertIsNone(report(after, "chiayi")["lastSuccessAt"])
+            self.assertEqual(report(after, "chiayi")["status"], "error")
+
+            previous.write_text(json.dumps(before | {"sources": before["sources"][:-1]}))
+            self.assertNotEqual(main(args), 0)
+            self.assertEqual(json.loads(output.read_bytes()), after)
+
     def test_cli_distinguishes_reused_automatic_data_from_this_round(self):
         with tempfile.TemporaryDirectory() as directory, patch(
                 "posters.__main__.read_verified", return_value=([verified()], set())):
