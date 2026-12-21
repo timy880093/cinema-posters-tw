@@ -55,3 +55,4 @@
 | [#10](https://github.com/timy880093/cinema-posters-tw/pull/10) | `21d9022` | `a253d82` | 發布審查代理重現寫入後中斷，複核只重送相同資料及緊急下架 | [127 項 Python、15 項瀏覽器](https://github.com/timy880093/cinema-posters-tw/actions/runs/50829155375) |
 | [#11](https://github.com/timy880093/cinema-posters-tw/pull/11) | `6e4baf5` | `b6703cc` | 複核每來源一次逾時重試、停止條件和沿用筆數 | [131 項 Python、15 項瀏覽器](https://github.com/timy880093/cinema-posters-tw/actions/runs/50830371958) |
 | [#12](https://github.com/timy880093/cinema-posters-tw/pull/12) | `0538a2a` | `fa12f39` | 獨立比對首排、逐家篩選、全部活動保留、窄螢幕圖種和載圖量 | [131 項 Python、18 項瀏覽器](https://github.com/timy880093/cinema-posters-tw/actions/runs/50830928491) |
+| [#13](https://github.com/timy880093/cinema-posters-tw/pull/13) | `286b431` | `51878c1` | 審查代理複核更新按鈕名稱、大圖鍵盤捲動和關閉後焦點 | [131 項 Python、20 項瀏覽器](https://github.com/timy880093/cinema-posters-tw/actions/runs/50832967351) |
