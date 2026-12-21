@@ -144,6 +144,31 @@ function phase(e) {
   return 'recent';
 }
 
+// 完整的週次詞只比對官網明載的週次，不從贈品文字或日期推算
+function searchWords(value) {
+  const text = fold(value)
+    .replace(/第\s*(\d+|[一二三四五六七八九十]+)\s*[週周](?=\s|$)/g, ' 第$1週')
+    .replace(/首[週周](?=\s|$)/g, ' 第1週');
+  return text.trim().split(/\s+/).map(word => {
+    const numeric = word.match(/^第(\d+)週$/);
+    if (numeric) return Number(numeric[1]);
+    const chinese = word.match(/^第(?:([一二三四五六七八九]?)十)?([一二三四五六七八九]?)週$/);
+    if (!chinese) return word;
+    const digits = '〇一二三四五六七八九';
+    const tens = chinese[1] === undefined ? 0 : digits.indexOf(chinese[1] || '一');
+    return tens * 10 + digits.indexOf(chinese[2] || '〇');
+  });
+}
+
+function matchesWeek(e, week) {
+  if (e.week !== null) return e.week === week;
+  // 百老匯的多週方案在場次開頭標示週次區間
+  const range = e.sessions?.match(/^第 ([1-9]\d?) 至 ([1-9]\d?) 週(?:$|，(?:限|指定))/);
+  if (!range) return false;
+  const start = Number(range[1]), end = Number(range[2]);
+  return start < end && start <= week && week <= end;
+}
+
 function matches(e, words) {
   if (cinema.value && e.source !== cinema.value) return false;
   if (date.value) {
@@ -151,8 +176,9 @@ function matches(e, words) {
   } else if (period === 'recent' ? phase(e) === 'ended' : phase(e) !== period) {
     return false;
   }
-  const haystack = fold([e.movie, sources.get(e.source).name, e.gift, e.sessions, ...e.venues].join(' '));
-  return words.every(word => haystack.includes(word));
+  const movie = e.movie.replace(/\s+/g, '');
+  const haystack = fold([movie, sources.get(e.source).name, e.gift, e.sessions, ...e.venues].join(' '));
+  return words.every(word => typeof word === 'number' ? matchesWeek(e, word) : haystack.includes(word));
 }
 
 function sortDate(e) {
@@ -407,7 +433,7 @@ function message(title, text, action, onClick) {
 }
 
 function render() {
-  const words = fold(query.value.trim()).split(/\s+/);
+  const words = searchWords(query.value);
   const filtered = !!(query.value || cinema.value || date.value || period !== 'recent');
   const entries = sortedEvents(words, filtered);
   $('#reset').hidden = !filtered;
