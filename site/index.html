@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' https://www.vscinemas.com.tw https://www.unicornpopcorn.com.tw https://www.showtimes.com.tw https://assets.showtimes.com.tw https://www.ambassador.com.tw https://www.skcinemas.com https://skcit.skcinemas.com https://www.miramarcinemas.tw https://www.miranewcinemas.com https://www.in89cinemax.com https://img.in89cinemax.com https://www.venice-cinemas.com.tw https://www.spot-hs.org.tw; require-trusted-types-for 'script'; trusted-types 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#152748">
+  <title>海報場｜台灣影城海報特典</title>
+  <meta name="description" content="查台灣影城的電影海報特典，按電影、影城或日期找活動，確認適用週次、限定場次、領取方式和官方公告">
+  <link rel="icon" href="./ticket.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+    <symbol id="find" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></symbol>
+    <symbol id="cinema" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="13" rx="2"/><path d="M6 20h12m-6-4v4M9 7l6 2.5L9 12z"/></symbol>
+    <symbol id="day" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18M8 15h2m4 0h2"/></symbol>
+    <symbol id="stub" viewBox="0 0 24 24"><path d="M2 6h20v4a2 2 0 0 0 0 4v4H2v-4a2 2 0 0 0 0-4zM15 6v2m0 3v2m0 3v2"/></symbol>
+    <symbol id="cross" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
+    <symbol id="external" viewBox="0 0 24 24"><path d="M13 4h7v7m0-7L10 14m-2-9H4v15h15v-5"/></symbol>
+    <symbol id="zoom" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5M7 10.5h7M10.5 7v7"/></symbol>
+  </svg>
+  <header>
+    <div class="wrap masthead">
+      <h1><img src="./ticket.svg" width="56" height="49" alt="">海報場</h1>
+      <span class="tagline">台灣影城海報特典</span>
+      <button id="status" aria-haspopup="dialog" disabled>
+        <svg aria-hidden="true"><use href="#clock"/></svg>
+        <span id="updated">正在更新</span>
+        <span id="sources-label">資料來源</span>
+        <svg aria-hidden="true"><use href="#arrow"/></svg>
+      </button>
+    </div>
+  </header>
+  <main class="wrap">
+    <p id="stale" hidden role="status">資料已超過兩小時未更新，請先向影城確認活動資訊</p>
+    <fieldset id="filters" disabled>
+      <legend class="accessible">查詢海報特典</legend>
+      <label class="field search">
+        <svg aria-hidden="true"><use href="#find"/></svg>
+        <input type="search" id="query" aria-label="搜尋片名、分店或場次" placeholder="搜尋片名、分店或場次" autocomplete="off" maxlength="120">
+      </label>
+      <label class="field">
+        <svg aria-hidden="true"><use href="#cinema"/></svg>
+        <select id="cinema-filter" aria-label="影城"><option value="">全部影城</option></select>
+        <svg class="down" aria-hidden="true"><use href="#arrow"/></svg>
+      </label>
+      <label class="field date">
+        <svg aria-hidden="true"><use href="#day"/></svg>
+        <span aria-hidden="true" id="date-text">選擇日期</span>
+        <input type="date" id="date-filter" aria-label="活動日期">
+      </label>
+    </fieldset>
+    <div class="toolbar">
+      <div id="periods" role="group" aria-label="活動期間">
+        <button data-period="recent" aria-pressed="true">近期活動</button>
+        <button data-period="coming" aria-pressed="false">即將開始</button>
+        <button data-period="ended" aria-pressed="false">已結束</button>
+      </div>
+      <div class="counter">
+        <button id="reset" hidden><svg aria-hidden="true"><use href="#cross"/></svg>清除篩選</button>
+        <span id="count" role="status"></span>
+      </div>
+    </div>
+    <noscript>請啟用 JavaScript 以查看和篩選官網公告</noscript>
+    <p id="loading" role="status">正在讀取海報特典…</p>
+    <div id="prompt" hidden>
+      <h2></h2>
+      <p></p>
+      <button class="primary"></button>
+    </div>
+    <section id="events" aria-label="海報特典"></section>
+  </main>
+  <footer class="wrap">
+    <span>日期與時間以台灣為準，特典數量及領取方式依影城公告</span>
+    <span>本站獨立整理，圖片權利歸原權利人所有</span>
+  </footer>
+  <dialog id="sources" aria-labelledby="source-title">
+    <div class="dialog-head">
+      <h2 id="source-title">資料來源</h2>
+      <button class="close" aria-label="關閉資料來源" autofocus><svg aria-hidden="true"><use href="#cross"/></svg></button>
+    </div>
+    <div class="dialog-content">
+      <p id="snapshot"></p>
+      <p>每小時查詢影城官網，更新異常時保留先前核對的資料，點選影城可看官方公告</p>
+      <ul id="source-list"></ul>
+      <p>本站不記錄搜尋內容，查看圖片時，影城圖源會收到 IP 位址等基本連線資訊</p>
+    </div>
+  </dialog>
+  <dialog id="detail" aria-labelledby="movie">
+    <div class="dialog-head">
+      <span id="theater"></span>
+      <button class="close" aria-label="關閉活動明細" autofocus><svg aria-hidden="true"><use href="#cross"/></svg></button>
+    </div>
+    <div class="dialog-content">
+      <div id="preview"></div>
+      <div class="info">
+        <h2 id="movie"></h2>
+        <p id="gift"></p>
+        <dl id="conditions"></dl>
+        <p id="note"></p>
+        <p id="checked"></p>
+        <a id="official" class="primary" target="_blank" rel="noopener noreferrer">查看影城公告<svg aria-hidden="true"><use href="#external"/></svg></a>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="photo" aria-labelledby="photo-caption">
+    <div class="dialog-head">
+      <span id="photo-caption"></span>
+      <button class="close" aria-label="關閉大圖" autofocus><svg aria-hidden="true"><use href="#cross"/></svg></button>
+    </div>
+    <div class="dialog-content"></div>
+  </dialog>
+</body>
+</html>

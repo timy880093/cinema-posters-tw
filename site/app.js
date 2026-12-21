@@ -1,0 +1,450 @@
+'use strict';
+
+const $ = selector => document.querySelector(selector);
+const hosts = {
+  vieshow: ['www.vscinemas.com.tw', 'www.unicornpopcorn.com.tw'],
+  showtimes: ['www.showtimes.com.tw', 'assets.showtimes.com.tw'],
+  ambassador: ['www.ambassador.com.tw'],
+  sk: ['www.skcinemas.com', 'skcit.skcinemas.com'],
+  miramar: ['www.miramarcinemas.tw'],
+  miranew: ['www.miranewcinemas.com'],
+  in89: ['www.in89cinemax.com', 'img.in89cinemax.com'],
+  venice: ['www.venice-cinemas.com.tw'],
+  spot: ['www.spot-hs.org.tw'],
+};
+const kinds = {gift: '特典示意圖', announcement: '活動宣傳圖', movie: '電影主視覺'};
+const clock = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Asia/Taipei', dateStyle: 'short', timeStyle: 'short', hourCycle: 'h23',
+});
+const taipei = time => clock.format(new Date(time)).replaceAll('-', '/');
+const localDay = () => taipei(Date.now()).slice(0, 10).replaceAll('/', '-');
+const delayed = time => !time || Date.now() - Date.parse(time) > 2 * 60 * 60 * 1000;
+const fold = value => value.normalize('NFKC').toLowerCase().replaceAll('臺', '台');
+
+const query = $('#query');
+const cinema = $('#cinema-filter');
+const date = $('#date-filter');
+const detail = $('#detail');
+const prompt = $('#prompt');
+const sources = new Map();
+let snapshot;
+let today = localDay();
+let period = 'recent';
+
+function element(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function icon(id) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const use = document.createElementNS(svg.namespaceURI, 'use');
+  use.setAttribute('href', '#' + id);
+  svg.setAttribute('aria-hidden', 'true');
+  svg.append(use);
+  return svg;
+}
+
+function validText(value, max) {
+  return typeof value === 'string' && value.trim() && [...value].length <= max &&
+    !/[\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069]/u.test(value);
+}
+
+// 第 1 個主機才可作為公告連結，其他主機僅供該影城圖片使用
+function official(value, source, image = false) {
+  if (!validText(value, 2048) || !Object.hasOwn(hosts, source)) return false;
+  try {
+    const url = new URL(value);
+    const [website, cdn] = hosts[source];
+    const decoded = decodeURIComponent(value);
+    return value.startsWith('https://' + url.hostname + '/') &&
+      (url.hostname === website || (image && url.hostname === cdn)) &&
+      !/\s/u.test(value) && !decoded.includes('\\') &&
+      validText(decoded, 2048);
+  } catch {
+    return false;
+  }
+}
+
+function validDay(day) {
+  return typeof day === 'string' && /^\d{4}-\d\d-\d\d$/.test(day) &&
+    Number.isFinite(Date.parse(day)) && new Date(day).toISOString().startsWith(day);
+}
+
+function validTime(time) {
+  return typeof time === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(time) &&
+    Number.isFinite(Date.parse(time)) && new Date(time).toISOString() === time.replace('Z', '.000Z');
+}
+
+function validate(data) {
+  if (data.version !== 1 || !validTime(data.generatedAt) ||
+      !Array.isArray(data.sources) || !data.sources.length || data.sources.length > Object.keys(hosts).length ||
+      !Array.isArray(data.events) || data.events.length > 700) throw new Error('資料格式錯誤');
+  const seen = new Set();
+  for (const source of data.sources) {
+    if (!Object.hasOwn(hosts, source.id) || seen.has(source.id) || !validText(source.name, 60) ||
+        !['ok', 'partial', 'error'].includes(source.status) ||
+        !(source.lastSuccessAt === null && source.status !== 'ok' || validTime(source.lastSuccessAt)) ||
+        !Number.isInteger(source.count) || source.count < 0 || source.count > 256) throw new Error('影城資料錯誤');
+    seen.add(source.id);
+  }
+  const ids = new Set();
+  for (const e of data.events) {
+    if (!seen.has(e.source) || !validText(e.id, 160) || ids.has(e.id) ||
+        !validText(e.movie, 240) || !validText(e.gift, 240) || !validText(e.description, 1200) ||
+        !(e.sessions === null || validText(e.sessions, 500)) ||
+        !(e.week === null || Number.isSafeInteger(e.week) && e.week > 0) ||
+        !Array.isArray(e.venues) || e.venues.length > 64 || !e.venues.every(v => validText(v, 120)) ||
+        ![e.start, e.end].every(day => day === null || validDay(day)) || (e.start && e.end && e.start > e.end) ||
+        !Array.isArray(e.dates) || e.dates.length > 366 ||
+        !e.dates.every((d, i) => validDay(d) && (!i || d > e.dates[i - 1]) &&
+          (!e.start || d >= e.start) && (!e.end || d <= e.end)) ||
+        !validTime(e.checkedAt) || !['automatic', 'verified'].includes(e.origin)) throw new Error('活動資料錯誤');
+    ids.add(e.id);
+  }
+  return data;
+}
+
+function dayLabel(day, full = false) {
+  const label = day.replaceAll('-', '/');
+  return full || day.slice(0, 4) !== today.slice(0, 4) ? label : label.slice(5);
+}
+
+function datesLabel(e, full = false) {
+  if (e.dates.length) {
+    const days = full ? e.dates : e.dates.slice(0, 4);
+    return days.map(d => dayLabel(d, full)).join('、') +
+      (e.dates.length > days.length ? ' 等 ' + e.dates.length + ' 天' : '');
+  }
+  if (!e.start && !e.end) return '活動日期待確認';
+  if (!e.start) return dayLabel(e.end, full) + ' 截止，開始日待確認';
+  if (!e.end) return dayLabel(e.start, full) + ' 起，截止日待確認';
+  if (e.start === e.end) return dayLabel(e.start, full);
+  return dayLabel(e.start, full) + ' – ' + dayLabel(e.end, full);
+}
+
+function includesDay(e, day) {
+  return e.dates.length ? e.dates.includes(day) : e.start && e.end && e.start <= day && day <= e.end;
+}
+
+function phase(e) {
+  const last = e.dates.at(-1) || e.end;
+  const first = e.dates[0] || e.start;
+  if (last && last < today) return 'ended';
+  if (first && first > today) return 'coming';
+  return 'recent';
+}
+
+function matches(e, words) {
+  if (cinema.value && e.source !== cinema.value) return false;
+  if (date.value) {
+    if (!includesDay(e, date.value)) return false;
+  } else if (period === 'recent' ? phase(e) === 'ended' : phase(e) !== period) {
+    return false;
+  }
+  const haystack = fold([e.movie, sources.get(e.source).name, e.gift, e.sessions, ...e.venues].join(' '));
+  return words.every(word => haystack.includes(word));
+}
+
+function sortDate(e) {
+  if (phase(e) === 'ended') return e.dates.at(-1) || e.end;
+  return e.dates.find(d => d >= today) || (e.start > today ? e.start : e.end) || '9999-12-31';
+}
+
+function order(a, b) {
+  if (period === 'ended') return sortDate(b).localeCompare(sortDate(a));
+  return Number(!a.image) - Number(!b.image) || sortDate(a).localeCompare(sortDate(b));
+}
+
+function sourceState(s) {
+  if (s.status === 'error') return '更新失敗';
+  if (s.status === 'partial') return '部分更新';
+  if (delayed(s.lastSuccessAt)) return '更新延遲';
+  return '已更新';
+}
+
+function openDialog(dialog) {
+  dialog.showModal();
+  dialog.querySelector('.dialog-content').scrollTo(0, 0);
+}
+
+function showSources() {
+  const list = $('#source-list');
+  list.replaceChildren();
+  $('#snapshot').textContent = '網站更新於 ' + taipei(snapshot.generatedAt) + '（台灣時間）';
+  for (const s of sources.values()) {
+    const item = element('li');
+    const label = element('span', s.name);
+    if (official(s.url, s.id)) {
+      const link = element('a', s.name);
+      link.href = s.url;
+      link.rel = 'noopener noreferrer';
+      link.target = '_blank';
+      link.append(icon('external'));
+      label.replaceChildren(link);
+    }
+    const status = sourceState(s);
+    const record = element('span', status + '，收錄 ' + s.count + ' 筆', status === '已更新' ? '' : 'warning');
+    const last = s.lastSuccessAt ? '上次完整更新 ' + taipei(s.lastSuccessAt) : '尚無完整更新紀錄';
+    item.append(label, record, element('small', last));
+    list.append(item);
+  }
+  openDialog($('#sources'));
+}
+
+function refreshTime() {
+  const stale = delayed(snapshot.generatedAt);
+  $('#stale').hidden = !stale;
+  $('#updated').textContent = taipei(snapshot.generatedAt).slice(5) + ' 更新';
+  const count = snapshot.sources.filter(s => sourceState(s) !== '已更新').length;
+  $('#sources-label').textContent = count ? count + ' 家待更新' : '資料來源';
+  $('#status').classList.toggle('delayed', !!count);
+  $('#status').setAttribute('aria-label', '查看資料來源，' + $('#updated').textContent +
+    (count ? '，' + count + ' 家待更新' : ''));
+  if (today !== localDay() && !$('dialog[open]')) {
+    today = localDay();
+    render();
+  }
+}
+
+// 官網有些圖片是多片拼版，只在清單放大核過的區域，明細保留全圖
+function posterRegion(e, img) {
+  if (e.source !== 'spot' || img.naturalWidth !== 1240) return;
+  const page = e.image.match(/\/anniversary\/anniversary2026\/pic00([2567])\.jpg$/);
+  if (!page) return;
+  const regions = {
+    2: [
+      ['海上花', 8, 8, 242, 337], ['千禧曼波', 268, 126, 310, 219],
+      ['夜車版', 595, 126, 310, 219], ['火車版', 923, 126, 310, 219],
+    ],
+    5: [
+      ['遮蔽的天空', 14, 17, 274, 396], ['俘虜', 327, 17, 275, 396],
+      ['裸體午餐', 641, 17, 274, 396], ['末代皇帝', 963, 27, 255, 381],
+    ],
+    6: [
+      ['燕尾蝶', 17, 17, 225, 325], ['就是柳柳的他', 508, 17, 225, 325],
+      ['無用之人', 999, 17, 225, 325],
+    ],
+    7: [['深夜的戀人們', 385, 15, 222, 323], ['東京教父', 631, 15, 224, 323]],
+  };
+  return regions[page[1]].find(([name]) => e.movie.includes(name) || e.gift.includes(name));
+}
+
+function montage(e, img) {
+  const region = posterRegion(e, img);
+  if (!region) return;
+  const [, x, y, w, h] = region;
+  const frame = element('div', '', 'crop');
+  frame.style.aspectRatio = w + '/' + h;
+  frame.classList.toggle('landscape', w > h);
+  img.style.width = 100 * img.naturalWidth / w + '%';
+  img.style.left = -100 * x / w + '%';
+  img.style.top = -100 * y / h + '%';
+  img.replaceWith(frame);
+  frame.append(img);
+}
+
+const near = new IntersectionObserver(entries => {
+  for (const {isIntersecting, target} of entries) {
+    if (!isIntersecting) continue;
+    near.unobserve(target);
+    target.src = target.dataset.src;
+  }
+}, {rootMargin: '80px'});
+
+function fallback(box, message) {
+  const mark = element('img');
+  mark.src = './ticket.svg';
+  mark.alt = '';
+  box.classList.add('missing');
+  box.replaceChildren(mark, element('span', message));
+}
+
+function photo(e, mode) {
+  const box = element('div', '', 'art');
+  const kind = Object.hasOwn(kinds, e.imageKind) && kinds[e.imageKind];
+  if (!kind || !official(e.image, e.source, true)) {
+    fallback(box, '暫無圖片');
+    return box;
+  }
+  const img = element('img', '', 'poster');
+  img.alt = e.movie + ' ' + kind;
+  img.decoding = 'async';
+  img.referrerPolicy = 'no-referrer';
+  img.onerror = () => fallback(box, '圖片暫時無法載入');
+  if (mode === 'card') {
+    img.loading = 'lazy';
+    img.dataset.src = e.image;
+    img.onload = () => montage(e, img);
+    box.append(img);
+    near.observe(img);
+  } else if (mode === 'detail') {
+    const open = element('button');
+    open.setAttribute('aria-label', '放大' + kind);
+    open.setAttribute('aria-haspopup', 'dialog');
+    open.append(img, icon('zoom'));
+    open.onclick = () => {
+      $('#photo-caption').textContent = img.alt;
+      $('#photo .dialog-content').replaceChildren(photo(e, 'full'));
+      openDialog($('#photo'));
+    };
+    box.append(open);
+    img.src = e.image;
+  } else {
+    img.onload = () => {
+      const section = box.parentElement;
+      if (!section) return;
+      const region = posterRegion(e, img);
+      const center = region ? region[1] + region[3] / 2 : img.naturalWidth / 2;
+      section.scrollLeft = center - section.clientWidth / 2;
+    };
+    box.append(img);
+    img.src = e.image;
+  }
+  return box;
+}
+
+function showDetail(e) {
+  const source = sources.get(e.source);
+  $('#theater').textContent = source.name + (e.week ? '　第 ' + e.week + ' 週' : '');
+  $('#movie').textContent = e.movie;
+  $('#gift').textContent = e.gift;
+  const picture = photo(e, 'detail');
+  $('#preview').replaceChildren(picture);
+  if (Object.hasOwn(kinds, e.imageKind)) {
+    $('#preview').append(element('p', kinds[e.imageKind]));
+  }
+  const conditions = $('#conditions');
+  conditions.replaceChildren();
+  for (const [label, value] of [
+    [e.dates.length ? '指定日期' : '活動日期', datesLabel(e, true)],
+    ['適用場次', e.sessions || '請查閱影城公告'],
+    ['適用分店', e.venues.join('、') || '請查閱影城公告'],
+    ['領取方式', e.description],
+  ]) conditions.append(element('dt', label), element('dd', value));
+  const state = sourceState(source);
+  $('#note').textContent = (state === '已更新' ? '' : '此影城' + state + '，') +
+    '特典可能提前送完，購票前請向影城確認';
+  $('#checked').textContent = (e.origin === 'verified' ? '人工核對 ' : '自動核對 ') + taipei(e.checkedAt);
+  const link = $('#official');
+  link.hidden = !official(e.url, e.source);
+  if (link.hidden) link.removeAttribute('href');
+  else link.href = e.url;
+  openDialog(detail);
+}
+
+function card(e) {
+  const item = element('article');
+  const ticket = element('div', '', 'ticket');
+  const meta = element('div', '', 'meta');
+  meta.append(element('span', sources.get(e.source).name));
+  if (e.week) meta.append(element('strong', '第 ' + e.week + ' 週'));
+  if (Object.hasOwn(kinds, e.imageKind)) meta.append(element('small', kinds[e.imageKind]));
+  const title = element('h2');
+  const open = element('button', e.movie);
+  open.setAttribute('aria-haspopup', 'dialog');
+  open.setAttribute('aria-label', '查看' + e.movie + '，' + sources.get(e.source).name +
+    (e.week ? '第 ' + e.week + ' 週' : '') + '，' + (e.sessions || e.gift));
+  open.onclick = () => showDetail(e);
+  title.append(open);
+  const facts = element('div', '', 'facts');
+  const calendar = element('p');
+  calendar.append(icon('day'), element('span', datesLabel(e)));
+  const session = element('p');
+  session.append(icon('stub'), element('span', e.sessions || '場次依影城公告'));
+  facts.append(calendar, session);
+  ticket.append(meta, title, element('p', e.gift, 'gift'), facts);
+  item.append(photo(e, 'card'), ticket);
+  return item;
+}
+
+function reset() {
+  query.value = cinema.value = date.value = '';
+  period = 'recent';
+  render();
+  query.focus();
+}
+
+function message(title, text, action, onClick) {
+  prompt.hidden = false;
+  $('#prompt h2').textContent = title;
+  $('#prompt p').textContent = text;
+  $('#prompt button').textContent = action;
+  $('#prompt button').onclick = onClick;
+}
+
+function render() {
+  const words = fold(query.value.trim()).split(/\s+/);
+  const entries = snapshot.events.filter(e => matches(e, words)).sort(order);
+  const filtered = !!(query.value || cinema.value || date.value || period !== 'recent');
+  $('#reset').hidden = !filtered;
+  $('#count').textContent = '共 ' + entries.length + ' 筆';
+  $('#date-text').textContent = date.value ? dayLabel(date.value, true) : '選擇日期';
+  for (const button of $('#periods').children) {
+    button.setAttribute('aria-pressed', String(!date.value && button.dataset.period === period));
+  }
+  near.disconnect();
+  $('#events').replaceChildren(...entries.map(card));
+  prompt.hidden = true;
+  if (entries.length) return;
+  if (filtered) {
+    const source = sources.get(cinema.value);
+    const hint = source && sourceState(source) !== '已更新' ? '此影城' + sourceState(source) + '，可從資料來源查看原公告' :
+      date.value ? '指定日期只列出官網已明載的適用日期' : '試試其他片名，或放寬影城與日期條件';
+    message('找不到符合的活動', hint, '清除所有條件', reset);
+  } else {
+    message('目前沒有近期活動', '可直接查看各影城的官方公告', '查看資料來源', showSources);
+  }
+}
+
+async function load() {
+  $('#updated').textContent = '正在更新';
+  prompt.hidden = true;
+  $('#loading').hidden = false;
+  try {
+    const response = await fetch('./data.json', {
+      signal: AbortSignal.timeout(15000), credentials: 'omit', redirect: 'error',
+    });
+    if (!response.ok) throw new Error('讀取失敗');
+    const body = await response.text();
+    if (body.length > 900 * 1024) throw new Error('資料過大');
+    snapshot = validate(JSON.parse(body));
+    for (const s of snapshot.sources) {
+      sources.set(s.id, s);
+      cinema.append(new Option(s.name, s.id));
+    }
+    $('#filters').disabled = $('#status').disabled = false;
+    refreshTime();
+    render();
+    setInterval(refreshTime, 60_000);
+    document.addEventListener('visibilitychange', refreshTime);
+  } catch {
+    $('#updated').textContent = '暫無資料';
+    message('暫時讀不到海報資訊', '請確認網路連線，或稍後再試', '重新載入', load);
+  } finally {
+    $('#loading').hidden = true;
+  }
+}
+
+query.oninput = cinema.onchange = render;
+date.onchange = () => {
+  period = 'recent';
+  render();
+};
+for (const button of $('#periods').children) {
+  button.onclick = () => {
+    if (!snapshot) return;
+    period = button.dataset.period;
+    date.value = '';
+    render();
+  };
+}
+$('#reset').onclick = reset;
+$('#status').onclick = showSources;
+for (const dialog of document.querySelectorAll('dialog')) {
+  dialog.querySelector('.close').onclick = () => dialog.close();
+  dialog.onclose = refreshTime;
+}
+load();
