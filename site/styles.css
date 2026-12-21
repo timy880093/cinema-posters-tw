@@ -90,6 +90,9 @@ article:has(:focus-visible) { outline: 3px solid var(--focus); outline-offset: 3
 .facts p:last-child { color: var(--ink); }
 .gift, .facts span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 #loading, #prompt, noscript { display: block; text-align: center; margin-block: 72px; }
+@media (scripting: enabled) {
+  body:has(#loading:not([hidden])) :is(#status, footer) { visibility: hidden; }
+}
 #prompt p { margin-block: 12px 20px; color: var(--ink); }
 .primary { justify-content: center; gap: 10px; min-height: 48px; color: white; background: var(--blue); padding: 10px 24px; border-radius: 7px; text-decoration: none; font-weight: 700; }
 #prompt button { margin-inline: auto; }

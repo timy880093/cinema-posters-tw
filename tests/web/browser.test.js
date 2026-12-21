@@ -65,7 +65,7 @@ async function visit(t, options = {}) {
     requests.push(url);
     if (url === base + 'data.json') {
       reads++;
-      if (options.onRead) return options.onRead(route, reads);
+      if (options.onRead) return options.onRead(route, reads, page);
       if (options.failOnce && reads === 1) return route.fulfill({status: 503});
       return route.fulfill({json: options.snapshot || data()});
     }
@@ -229,11 +229,42 @@ test('台北跨午夜切換已結束，過兩小時顯示延遲，失敗與無�
   for (const text of ['更新失敗', '部分更新', '上次完整更新', '尚無完整更新紀錄']) assert.ok(records.includes(text));
 });
 
+for (const width of [320, 390, 1440]) {
+  test(width + ' 像素寬時，先繪製讀取畫面再顯示活動不會推移頁尾與狀態', async t => {
+    const {page} = await visit(t, {width, onRead: async (route, reads, tab) => {
+      await tab.locator('#loading').waitFor();
+      await tab.evaluate(() => new Promise(resolve => {
+        const observer = new PerformanceObserver(list => {
+          if (!list.getEntriesByName('first-contentful-paint').length) return;
+          observer.disconnect();
+          resolve();
+        });
+        observer.observe({type: 'paint', buffered: true});
+      }));
+      return route.fulfill({json: data()});
+    }});
+    assert.equal(await page.locator('article').count(), 5);
+    assert.ok(await page.locator('footer').isVisible());
+    assert.ok(await page.locator('#status').isVisible());
+    const shifts = await page.evaluate(async () => {
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const observer = new PerformanceObserver(() => {});
+      observer.observe({type: 'layout-shift', buffered: true});
+      const entries = observer.takeRecords();
+      observer.disconnect();
+      return entries.filter(e => !e.hadRecentInput).map(e => [e.value, e.sources.map(s => s.node?.tagName)]);
+    });
+    assert.deepEqual(shifts, []);
+  });
+}
+
 test('空資料仍可從原始公告核對，首次網路失敗可重試', async t => {
   const {page} = await visit(t, {snapshot: data([]), failOnce: true});
   assert.ok(await page.getByText('暫時讀不到海報資訊').isVisible());
+  assert.ok(await page.locator('footer').isVisible());
   await page.getByText('重新載入').click();
   await page.getByText('目前沒有近期活動').waitFor();
+  assert.ok(await page.locator('footer').isVisible());
   await page.getByText('查看資料來源').click();
   assert.equal(await page.locator('#source-list a').count(), 2);
 });
