@@ -34,6 +34,12 @@ def prior_with_gift(data):
     return json.dumps(state).encode()
 
 
+def original_catalog(data):
+    state = json.loads(data)
+    state["sources"] = [s for s in state["sources"] if s["id"] not in {"uch", "chiayi"}]
+    return json.dumps(state).encode()
+
+
 class DeliveryTests(unittest.TestCase):
     def setUp(self):
         tmp = self.enterContext(tempfile.TemporaryDirectory())
@@ -87,6 +93,65 @@ class DeliveryTests(unittest.TestCase):
             self.blob = "e" * 40
             with self.assertRaises(ValueError):
                 release.guard()
+
+    def test_catalog_upgrade_and_retry_require_complete_new_data(self):
+        self.prior = original_catalog(self.prior)
+        release.previous()
+        self.assertEqual(Path("previous/data.json").read_bytes(), self.prior)
+        # 相同舊資料可原封重發，不能當成新一輪資料寫回
+        release.DATA.write_bytes(self.prior)
+        with patch.dict(os.environ, {"REPUBLISH": "true"}):
+            release.write()
+        self.assertEqual(Path("dist/data.json").read_bytes(), self.prior)
+        release.DATA.write_bytes(original_catalog(self.latest))
+        with self.assertRaises(ValueError):
+            release.write()
+        self.assertFalse(self.writes)
+        release.DATA.write_bytes(self.latest)
+        release.write()
+        release.write()
+        release.previous()
+        self.assertEqual(len(self.writes), 1)
+        self.assertEqual(Path("previous/data.json").read_bytes(), self.latest)
+        self.assertEqual(Path("dist/data.json").read_bytes(), self.latest)
+        with patch.dict(os.environ, {"PREVIOUS_BLOB": self.blob}):
+            release.DATA.write_bytes(original_catalog(empty_snapshot("2026-01-02T00:00:00Z")))
+            with self.assertRaises(ValueError):
+                release.write()
+        self.assertEqual(len(self.writes), 1)
+
+    def test_catalog_upgrade_rejects_incomplete_and_foreign_prior(self):
+        old = json.loads(original_catalog(self.prior))
+        full = json.loads(self.prior)["sources"]
+        rows = old["sources"]
+        new = next(row for row in full if row["id"] == "uch")
+        extra = json.loads(prior_with_gift(self.prior))["events"][0] | {
+            "source": "uch", "id": "uch-wrong", "url": new["url"],
+        }
+        for changes in (
+            {"sources": rows[:-1]}, {"sources": rows + [new]},
+            {"sources": rows[:-1] + [new]}, {"sources": rows[:-1] + [rows[0]]},
+            {"sources": [rows[0] | {"url": new["url"]}] + rows[1:]},
+            {"events": [extra]},
+        ):
+            self.prior = json.dumps(old | changes).encode()
+            for action in (release.previous, release.write):
+                with self.subTest(change=changes, action=action.__name__), self.assertRaises(ValueError):
+                    action()
+        self.assertFalse(self.writes)
+
+    def test_catalog_upgrade_can_withdraw_during_full_outage(self):
+        self.prior = original_catalog(prior_with_gift(self.prior))
+        empty = json.loads(self.latest)
+        for row in empty["sources"]:
+            row.update(status="error", lastSuccessAt=None)
+        release.DATA.write_bytes(json.dumps(empty).encode())
+        with self.assertRaisesRegex(ValueError, "全敗"):
+            release.write()
+        with patch.object(release, "read_verified", return_value=([], {"spot-one"})):
+            release.write()
+        self.assertEqual(len(self.writes), 1)
+        self.assertEqual(json.loads(self.prior), empty)
 
     def test_old_main_and_other_branches_are_rejected(self):
         self.main = "d" * 40
