@@ -81,6 +81,7 @@ def main(argv=None) -> int:
         parser.error("更新模式須指定 --output，驗證模式不可指定 --output")
 
     try:
+        previous = None
         if args.validate:
             snapshot = read_snapshot(args.validate)
         else:
@@ -91,9 +92,15 @@ def main(argv=None) -> int:
         verified_counts = Counter(
             event["source"] for event in snapshot["events"] if event["origin"] == "verified"
         )
+        old = {e["id"]: e for e in previous["events"]} if previous else {}
+        reused = Counter(e["source"] for e in snapshot["events"]
+                         if e["origin"] == "automatic" and old.get(e["id"]) == e)
         for row in snapshot["sources"]:
-            manual_count = verified_counts[row["id"]]
-            print(f"{row['id']} {row['status']} 自動 {row['count'] - manual_count} 筆，人工 {manual_count} 筆")
+            key = row["id"]
+            automatic = row["count"] - verified_counts[key]
+            summary = (f"自動資料 {automatic} 筆" if args.validate else
+                       f"本輪自動 {automatic - reused[key]} 筆，沿用自動 {reused[key]} 筆")
+            print(f"{key} {row['status']} {summary}，人工 {verified_counts[key]} 筆")
         return 0
     except (ValueError, OSError, RecursionError) as error:
         reason = str(error) if isinstance(error, DataError) else type(error).__name__
