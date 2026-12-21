@@ -1,0 +1,122 @@
+[
+  {
+    "id": "venice-1067",
+    "source": "venice",
+    "movie": "哥吉拉-0.0",
+    "gift": "特殊工藝 A3 最終限定海報",
+    "week": 7,
+    "start": "2026-12-18",
+    "end": "2026-12-26",
+    "dates": [],
+    "venues": [
+      "中壢威尼斯影城"
+    ],
+    "sessions": "2D 場次",
+    "description": "每張適用電影票兌換 1 張，每人限換 4 張，12/18 上午 9 點半起持紙本票根至 3 樓服務台領取，送完為止",
+    "url": "https://www.venice-cinemas.com.tw/news-view.php?sn=1067",
+    "image": null,
+    "imageKind": null,
+    "checkedAt": "2026-12-21T14:24:37Z",
+    "origin": "verified"
+  },
+  {
+    "id": "venice-1069",
+    "source": "venice",
+    "movie": "暴雪",
+    "gift": "A3 故事版原文海報",
+    "week": 2,
+    "start": "2026-12-18",
+    "end": "2026-12-24",
+    "dates": [],
+    "venues": [
+      "中壢威尼斯影城"
+    ],
+    "sessions": null,
+    "description": "每張電影票換 1 張，12/18 上午 9 點半起持紙本票根至 3 樓服務台領取，數量有限",
+    "url": "https://www.venice-cinemas.com.tw/news-view.php?sn=1069",
+    "image": null,
+    "imageKind": null,
+    "checkedAt": "2026-12-21T14:24:37Z",
+    "origin": "verified"
+  },
+  {
+    "id": "venice-1063",
+    "source": "venice",
+    "movie": "沙丘：第三部",
+    "gift": "保羅亞崔迪特典海報",
+    "week": null,
+    "start": "2026-12-15",
+    "end": "2026-12-21",
+    "dates": [],
+    "venues": [
+      "中壢威尼斯影城"
+    ],
+    "sessions": null,
+    "description": "憑電影票一張可換一份，12/15 上午 9 點半起攜帶紙本票根到 3 樓服務台，送完為止",
+    "url": "https://www.venice-cinemas.com.tw/news-view.php?sn=1063",
+    "image": null,
+    "imageKind": null,
+    "checkedAt": "2026-12-21T14:24:37Z",
+    "origin": "verified"
+  },
+  {
+    "id": "venice-1065",
+    "source": "venice",
+    "movie": "復仇者聯盟：末日崛起",
+    "gift": "制霸款 A3 海報",
+    "week": null,
+    "start": "2026-12-16",
+    "end": null,
+    "dates": [],
+    "venues": [
+      "中壢威尼斯影城"
+    ],
+    "sessions": "任一版本",
+    "description": "每張電影票可兌換一張海報，每人限兌 4 張，贈完即止，實際庫存請詢服務台",
+    "url": "https://www.venice-cinemas.com.tw/news-view.php?sn=1065",
+    "image": null,
+    "imageKind": null,
+    "checkedAt": "2026-12-21T14:24:37Z",
+    "origin": "verified"
+  },
+  {
+    "id": "venice-1056",
+    "source": "venice",
+    "movie": "庫洛魔法使 劇場版：被封印的卡片",
+    "gift": "小櫻與小可電影限定海報",
+    "week": 3,
+    "start": "2026-12-11",
+    "end": "2026-12-17",
+    "dates": [],
+    "venues": [
+      "中壢威尼斯影城"
+    ],
+    "sessions": null,
+    "description": "購買適用日期電影票一張，可兌換小櫻與小可款海報一張，送完為止",
+    "url": "https://www.venice-cinemas.com.tw/news-view.php?sn=1056",
+    "image": null,
+    "imageKind": null,
+    "checkedAt": "2026-12-21T14:24:37Z",
+    "origin": "verified"
+  },
+  {
+    "id": "venice-1062",
+    "source": "venice",
+    "movie": "哥吉拉-0.0 黑白版",
+    "gift": "特殊工藝 A3 海報",
+    "week": null,
+    "start": "2026-12-11",
+    "end": "2026-12-17",
+    "dates": [],
+    "venues": [
+      "中壢威尼斯影城"
+    ],
+    "sessions": "黑白版場次",
+    "description": "每張票對應一張海報，影城先發兌換券，官網指定 12/18 持兌換券與票根至 3 樓服務台領取",
+    "url": "https://www.venice-cinemas.com.tw/news-view.php?sn=1062",
+    "image": null,
+    "imageKind": null,
+    "checkedAt": "2026-12-21T14:24:37Z",
+    "origin": "verified"
+  }
+]
