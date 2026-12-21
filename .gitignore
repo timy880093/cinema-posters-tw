@@ -3,6 +3,7 @@ __pycache__/
 *.py[cod]
 dist/
 previous/
+incoming/
 node_modules/
 .DS_Store
 .env
