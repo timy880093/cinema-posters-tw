@@ -190,6 +190,36 @@ class SpotTest(unittest.TestCase):
                 items, _ = self.collect(ann)
                 self.assertNotIn("甲片", [e["movie"] for e in items])
 
+    def test_sold_out_interval_covers_interior_days_but_not_later_screenings(self):
+        ann = EVENTS.replace("12.21(一)、12.25(五)、12.27(日)", "12.21-12.27")
+        ann = ann.replace("A3特別版海報乙張", "A3特別版海報乙張，已全數送完")
+        schedule = SCREENINGS + SCREENINGS.replace("20261225", "20261228")
+        items, complete = self.collect(ann, schedule=schedule)
+        self.assertTrue(complete)
+        self.assertEqual([e["start"] for e in items if e["movie"] == "甲片"], ["2026-12-28"])
+
+    def test_sold_out_dates_override_previous_bulletin(self):
+        ann = PAIR_ANN.replace("各乙張", "各乙張，海報已全數送完")
+        items, complete = self.collect(ann, PAIR_BOARD, PAIR_TIMES)
+        self.assertTrue(complete)
+        self.assertEqual([e["start"] for e in items], ["2026-12-27"])
+
+    def test_only_affected_dates_removed_from_grouped_bulletin(self):
+        ann = PAIR_ANN.replace("各乙張", "各乙張，海報已全數送完")
+        board = PAIR_BOARD.replace("12/25(五) 15:10", "12/25(五)、12/26(六)、12/28(一) 放映場次")
+        items, _ = self.collect(ann, board, PAIR_TIMES)
+        grouped, = [e for e in items if e["dates"]]
+        self.assertEqual(grouped["dates"], ["2026-12-26", "2026-12-28"])
+        self.assertEqual((grouped["start"], grouped["end"]), ("2026-12-26", "2026-12-28"))
+        self.assertNotIn("2026-12-25", grouped["sessions"])
+
+    def test_regular_ticket_exclusion_does_not_override_explicit_poster_package(self):
+        ann = PAIR_ANN.replace("單一票價", "一般票不贈送海報，單一票價")
+        items, _ = self.collect(ann, PAIR_BOARD, PAIR_TIMES)
+        event, = [e for e in items if e["start"] == "2026-12-25"]
+        self.assertIn("甲角、乙角", event["description"])
+        self.assertIn("一般票不含特典", event["description"])
+
     def test_stock_disclaimer_and_ticket_specific_exclusions(self):
         for offer in ["一般票不贈送海報，購買特典套票贈送A3海報，數量有限送完為止",
                       "一般票不送海報，但套票有送A3海報，售完為止"]:

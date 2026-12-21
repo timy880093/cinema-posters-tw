@@ -2,7 +2,7 @@
 
 import re
 from collections import defaultdict
-from datetime import date
+from datetime import date, timedelta
 from unicodedata import normalize
 from urllib.parse import urljoin
 
@@ -159,12 +159,13 @@ def _anniversary(page, url, year, images, bulletins, excluded):
                 continue
             title = re.split(r"\s+(?=[A-Za-z])", heading.get_text(strip=True), maxsplit=1)[0]
             span = period(dates, year)
-            claimed = span["dates"] or [span["start"]]
-            gift = next((m[1] for part in re.split(r"[，,。；;！!]|但", desc)
-                         if not _DENIED.search(part)
+            parts = re.split(r"[，,。；;！!]|但", desc)
+            gift = next((m[1] for part in parts if not _DENIED.search(part)
                          and (m := re.search(r"(?:贈送|有送|套票送|隨票送)(.*?海報)", part))), None)
-            if _ENDED.search(desc) or (not gift and _DENIED.search(desc)):
-                excluded.update((_name(title), day) for day in claimed)
+            # 一般票的限制不能撤掉仍販售的特典套票
+            if any(_ENDED.search(part) or (not gift and _DENIED.search(part))
+                   for part in parts if "一般票" not in part):
+                excluded[_name(title)].append(span)
                 continue
             art = images.get(_name(title), group_art)
             if not gift:
@@ -228,11 +229,45 @@ def _bulletins(board, years, images):
     return events
 
 
+def _blocked(exclusions, day):
+    for span in exclusions:
+        if span["dates"]:
+            if day in span["dates"]:
+                return True
+        elif span["start"] and span["start"] <= day and (not span["end"] or day <= span["end"]):
+            return True
+    return False
+
+
+def _available(events, excluded):
+    # 公告可能先於停止發放通知出現，只移除同片受影響的放映日
+    for event in events:
+        exclusions = excluded.get(_name(event["movie"]))
+        if not exclusions or not event["start"]:
+            yield event
+            continue
+        days = event["dates"]
+        if not days:
+            first = date.fromisoformat(event["start"])
+            last = date.fromisoformat(event["end"]) if event["end"] else first
+            if (last - first).days >= 366:
+                raise ValueError("光點活動拆分後超過日期清單上限")
+            days = [(first + timedelta(days=i)).isoformat() for i in range((last - first).days + 1)]
+        remaining = [day for day in days if not _blocked(exclusions, day)]
+        if not remaining:
+            continue
+        if remaining != days:
+            event.update(start=remaining[0], end=remaining[-1], dates=remaining if len(remaining) > 1 else [])
+            if event["url"] == SOURCE.url:
+                event["sessions"] = "預計加場 " + "、".join(remaining)
+        yield event
+
+
 def _with_times(events, films, images, today, excluded):
     confirmed = defaultdict(set)
     for movie, slots in films.items():
         for day, hour in sorted(set(slots)):
-            if (_name(movie), day) in excluded:
+            if _blocked(excluded.get(_name(movie), ()), day):
                 continue
             options = [e for e in events if _name(e["movie"]) == _name(movie)
                        and (day in e["dates"] if e["dates"] else e["start"] and e["end"]
@@ -292,7 +327,7 @@ def collect(fetch, today):
     except ValueError:
         events, complete = [], False
     bulletins = events.copy()
-    excluded = set()
+    excluded = defaultdict(list)
     for year in sorted(years):
         url = HOME + f"anniversary/anniversary{year}.html"
         try:
@@ -304,5 +339,6 @@ def collect(fetch, today):
         films = _screenings(BeautifulSoup(fetch(TIMES), "html.parser"))
     except (ValueError, RuntimeError):
         films, complete = {}, False
+    events = list(_available(events, excluded))
     _with_times(events, films, images, today, excluded)
     return result(events, complete)
