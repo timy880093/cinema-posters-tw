@@ -62,6 +62,24 @@ class WordingTests(unittest.TestCase):
         self.assertEqual(period("活動日期：12/18起", TODAY), ("2026-12-18", None, []))
         self.assertEqual(period("限領取 12/15(二) 開放兌換", TODAY), (None, None, []))
 
+    def test_activity_must_not_inherit_sales_window(self):
+        self.assertEqual(period("售票期間：12/20–12/22，限12/26 19:00場次", TODAY),
+                         ("2026-12-26", "2026-12-26", []))
+        self.assertEqual(period("售票期間：12/20–12/22，場次見官網", TODAY),
+                         (None, None, []))
+        self.assertEqual(period("活動日期：12/22、12/24–12/26", TODAY),
+                         ("2026-12-22", "2026-12-26",
+                          ["2026-12-22", "2026-12-24", "2026-12-25", "2026-12-26"]))
+        self.assertEqual(period("放映日：12/31、1/2～1/3", TODAY),
+                         ("2026-12-31", "2027-01-03", ["2026-12-31", "2027-01-02", "2027-01-03"]))
+        self.assertEqual(period("活動日期：12/20、22、25", TODAY), (None, None, []))
+
+    def test_poster_must_belong_to_the_gift(self):
+        self.assertIsNone(announcement("sk-1", sk.INDEX, "《山》首週特典",
+                                       "贈送卡片。電影海報供欣賞", TODAY))
+        self.assertIsNone(announcement("sk-1", sk.INDEX, "《山》海報",
+                                       "買票贈送卡片", TODAY))
+
     def test_rejects_unclear_and_inverted_range(self):
         with self.assertRaises(ValueError):
             period("12/30-12/25", TODAY)
@@ -112,6 +130,43 @@ class OfficialPages(unittest.TestCase):
         self.assertEqual(events[1]["venues"], ["乙"])
         self.assertEqual(events[0]["dates"], ["2026-12-25", "2026-12-27", "2027-01-01"])
         self.assertNotEqual(events[0]["id"], events[1]["id"])
+
+    def test_same_week_versions_are_distinct_and_order_independent(self):
+        rows = ["【第七週】12/18-12/26 觀賞2D場次贈海報", "【第七週】12/18-12/26 IMAX 場次加贈海報"]
+        def collect(parts):
+            events, ok = vieshow.collect(Fixture({
+                vieshow.INDEX: '<a href="detail.aspx?id=90">內容</a>',
+                vieshow.DETAIL + "90": "<h1>《山》特典</h1>活動辦法：" + "".join(parts)}), TODAY)
+            self.assertTrue(ok)
+            self.assertEqual(len(events), 2)
+            return {e["id"]: e["sessions"] for e in events}
+        first = collect(rows)
+        self.assertEqual(len(first), 2)
+        self.assertEqual(collect(rows[::-1]), first)
+
+    def test_cinema_and_date_pairs_are_separate(self):
+        items, ok = sk.collect(Fixture({sk.INDEX:
+            '<div data-bs-target="#newsModal-3">《晴天》特別場</div>'
+            '<div id="newsModal-3"><div class="modal-body">'
+            '活動日期：12/22 甲館 19:00、12/25 乙館 20:00，購票贈海報</div></div>'}), TODAY)
+        self.assertTrue(ok)
+        self.assertEqual([(e["venues"], e["start"], e["end"]) for e in items], [
+            (["甲館"], "2026-12-22", "2026-12-22"), (["乙館"], "2026-12-25", "2026-12-25")])
+        self.assertIn("19:00", items[0]["sessions"])
+        self.assertNotIn("乙館", items[0]["description"])
+        self.assertNotEqual(items[0]["id"], items[1]["id"])
+
+    def test_venice_reads_more_than_four_pages(self):
+        pages = {}
+        for i in range(1, 6):
+            link = f'<a href="news-view.php?sn={i}">《花》特典</a>'
+            if i < 5:
+                link += f'<a href="news.php?PID=2&page={i+1}">{i+1}</a>'
+            pages[venice.INDEX + (f"&page={i}" if i > 1 else "")] = link
+            pages[venice.DETAIL + str(i)] = "<h3>《花》特典</h3>發佈日期：2026-12-20 購買電影票贈海報"
+        items, ok = venice.collect(Fixture(pages), TODAY)
+        self.assertTrue(ok)
+        self.assertEqual(len(items), 5)
 
     def test_venice_detail(self):
         detail = "https://www.venice-cinemas.com.tw/news-view.php?sn=51"

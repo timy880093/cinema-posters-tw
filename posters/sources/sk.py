@@ -4,7 +4,7 @@ import re
 
 from bs4 import BeautifulSoup
 
-from .offers import announcement, collect_details, image_url
+from .offers import announcement, collect_details, image_url, split_venues
 
 
 INDEX = "https://www.skcinemas.com/News/News"
@@ -33,6 +33,6 @@ def collect(fetch, today):
         event = announcement(
             f"sk-{key}", INDEX, title, article.get_text(" ", strip=True), today, image
         )
-        return [event] if event else []
+        return split_venues(event, article.get_text(" ", strip=True), today)
 
     return collect_details(entries, read)

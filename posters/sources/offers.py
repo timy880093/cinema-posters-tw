@@ -1,15 +1,18 @@
 """將官方活動中的片名、贈品及適用日期轉成短欄位"""
 
+from hashlib import sha256
 import re
 import unicodedata
-from datetime import date
+from datetime import date, timedelta
 from urllib.parse import urljoin, urlsplit
 
 
 DAY = r"(?:(20\d\d)[年/-])?(\d{1,2})[月/-](\d{1,2})(?:日)?(?:\s*\([一二三四五六日天]\))?"
-RANGE = re.compile(rf"(?<!\d){DAY}\s*(?:到|至|[~～\-—–－])\s*{DAY}(?!\d)")
-DAYS = re.compile(rf"(?:活動日期|適用場次|放映日期|活動日|放映日|場次日期)\s*[:|]?\s*({DAY}(?:\s*[、,]\s*{DAY})*)")
-BEGINS = re.compile(rf"(?<!\d){DAY}\s*起")
+DATE = re.compile(rf"(?<!\d){DAY}(?!\d)")
+EXPLICIT = re.compile(r"(?:活動日期|適用場次|放映日期|活動日|放映日|場次日期|限定?於?)\s*[:|]?\s*(?=\d{1,4}[年/月-])")
+THROUGH = re.compile(r"\s*(?:到|至|[~～\-—–－])\s*")
+JOIN = re.compile(r"\s*[、,]\s*(?=\d{1,4}[年/月-])")
+BOOTH = re.compile(rf"(?<!\d){DAY}\s+([^、,。:\d]{{1,30}}(?:館|影城|戲院|中心|影廳))\s+((?:[01]?\d|2[0-3]):[0-5]\d)")
 WEEK = re.compile(r"(?:首|第\s*([一二三四五六七八九十\d]{1,3})\s*)[周週]")
 NO_GIFT = re.compile(r"(?:不(?:再|另|會)?(?:贈送?|送|提供|含)|未贈|無)[^,。]{0,12}海報|"
                      r"海報(?:展示|設計|比賽|展覽)|(?:海報|贈品).{0,8}(?:已贈完|已送完|已兌換完畢|已售罄)")
@@ -52,29 +55,77 @@ def _day(parts, anchor):
 
 def period(text, anchor):
     text = clean(text)
-    listed = DAYS.search(text)
-    if listed:
-        text = text[listed.start(1):]
-    duration = RANGE.search(text)
-    if listed and text[len(listed[1]):].lstrip().startswith("起"):
-        return _day(listed.groups()[1:4], anchor).isoformat(), None, []
-    if listed and (not duration or duration.start() > 0 or "、" in listed[1] or "," in listed[1]):
-        days = []
-        for match in re.finditer(DAY, listed[1]):
-            anchor = _day(match.groups(), anchor)
-            days.append(anchor.isoformat())
-        dates = sorted(set(days))
-        return dates[0], dates[-1], dates if len(dates) > 1 else []
-    if duration:
-        start = _day(duration.groups()[:3], anchor)
-        end = _day(duration.groups()[3:], start)
-        if end < start:
-            raise ValueError("活動日期逆序")
-        return start.isoformat(), end.isoformat(), []
-    begins = BEGINS.search(text)
-    if begins and not re.search(r"售票|開賣|預售|開放", text[max(0, begins.start() - 10):begins.end() + 4]):
-        return _day(begins.groups(), anchor).isoformat(), None, []
-    return None, None, []
+    label = EXPLICIT.search(text)
+    if label:
+        first = DATE.match(text, label.end())
+    else:
+        first = next((m for m in DATE.finditer(text) if not re.search(
+            r"售票|開賣|預售|開放|發佈|發布|兌換期|領取", text[max(0, m.start() - 12):m.start()]
+        )), None)
+    if not first:
+        return None, None, []
+    start = _day(first.groups(), anchor)
+    after = text[first.end():].lstrip()
+    if after.startswith("起") and not after.startswith(("起預售", "起開賣", "起售票")):
+        return start.isoformat(), None, []
+    if not label and not (THROUGH.match(after) or JOIN.match(after) or
+                          re.match(r"(?:\d{1,2}:\d{2})?\s*(?:場次|特別場|限定)", after)):
+        return None, None, []
+
+    # 可以混合單日及範圍，遇到省略月份的殘段則交給人工核對
+    spans = []
+    current = first
+    while current:
+        begin = _day(current.groups(), anchor)
+        end = begin
+        pos = current.end()
+        if dash := THROUGH.match(text, pos):
+            other = DATE.match(text, dash.end())
+            if not other:
+                return None, None, []
+            end = _day(other.groups(), begin)
+            if end < begin:
+                raise ValueError("活動日期逆序")
+            pos = other.end()
+        spans.append((begin, end))
+        if len(spans) > 366:
+            raise ValueError("適用日過多")
+        join = JOIN.match(text, pos)
+        if not join:
+            if re.match(r"\s*[、,]\s*\d{1,2}(?:日|[、,]|$)", text[pos:]):
+                return None, None, []
+            break
+        current = DATE.match(text, join.end())
+        anchor = end
+
+    if len(spans) == 1:
+        return spans[0][0].isoformat(), spans[0][1].isoformat(), []
+    if sum((b - a).days + 1 for a, b in spans) > 366:
+        raise ValueError("適用日過多")
+    dates = sorted({(a + timedelta(days=n)).isoformat()
+                    for a, b in spans for n in range((b - a).days + 1)})
+    return dates[0], dates[-1], dates
+
+
+def split_venues(event, text, anchor):
+    if not event:
+        return []
+    text = clean(text)
+    pairs = list(BOOTH.finditer(text))
+    if not pairs:
+        return [event]
+    description = BOOTH.sub("", event["description"]).strip(" 、:,，")
+    items = []
+    for pair in pairs:
+        when = _day(pair.groups()[:3], anchor).isoformat()
+        venue, time = pair[4].strip(), pair[5]
+        suffix = sha256(f"{venue}|{when}|{time}".encode()).hexdigest()[:12]
+        items.append({
+            **event, "id": event["id"] + "-" + suffix, "venues": [venue], "dates": [],
+            "start": when, "end": when, "sessions": "，".join(filter(None, [event["sessions"], time])),
+            "description": description or "詳見影城公告",
+        })
+    return items
 
 
 def movie_title(text):
@@ -102,7 +153,10 @@ def announcement(key, page, title, body, anchor, image=None, venues=None):
     text = f"{title} {body}"
     if "海報" not in text or "得獎名單" in title or NO_GIFT.search(text):
         return None
-    if not BONUS.search(text) or re.search(r"抽(?:出|獎|中).{0,12}海報", text):
+    clauses = [part for field in (title, body) for part in re.split(r"[。!！;；]", field)]
+    if not any("海報" in part and BONUS.search(part) for part in clauses):
+        return None
+    if re.search(r"抽(?:出|獎|中).{0,12}海報", text):
         return None
     movie = movie_title(title) or movie_title(body)
     if not movie:
@@ -111,6 +165,8 @@ def announcement(key, page, title, body, anchor, image=None, venues=None):
     if not start and title:
         start, end, dates = period(title, anchor)
     formats = list(dict.fromkeys(FORMATS.findall(text)))
+    if start and (screening := re.search(r"(\d{1,2}:\d{2})\s*(?:場次|放映|特別場)", text)):
+        formats.append(screening[1])
     named_gifts = re.findall(r"[「【〖]([^「」【】〖〗]{0,60}海報[^「」【】〖〗]{0,24})[」】〗]", text)
     gift = "、".join(dict.fromkeys(named_gifts)) if named_gifts else (
         "A3 海報" if re.search(r"A3.{0,16}海報|海報.{0,6}A3", text, re.I) else "電影海報"

@@ -1,12 +1,14 @@
 """威秀列表、週次段落與場次分館對照"""
 
+from collections import Counter
+from hashlib import sha256
 import re
 from datetime import date
 from urllib.parse import urljoin
 
 from bs4 import BeautifulSoup
 
-from .offers import announcement, clean, collect_details, period, week_number
+from .offers import announcement, clean, collect_details, period, split_venues, week_number
 
 
 INDEX = "https://www.vscinemas.com.tw/event/index.aspx"
@@ -63,6 +65,7 @@ def _detail(html, url, key, today):
         outer_start, outer_end = (date.fromisoformat(s.replace("/", "-")) for s in outer.groups())
     sections = WEEK_TITLE.split(content)
     groups = list(zip(sections[1::2], sections[2::2])) if len(sections) > 1 else [("", content)]
+    occurrences = Counter(week_number(label) for label, _ in groups)
     items = []
     for week, section in groups:
         number = week_number(week)
@@ -70,6 +73,10 @@ def _detail(html, url, key, today):
         event = announcement(event_id, url, f"{title} {week}", section, outer_start or today, poster, venues)
         if not event:
             continue
+        if occurrences[number] > 1:
+            version = "|".join(event[field] or "" for field in ("sessions", "gift", "start", "end"))
+            event_id += "-" + sha256(version.encode()).hexdigest()[:12]
+            event["id"] = event_id
         if number and outer_end and event["end"] and event["end"] > outer_end.isoformat():
             event["description"] += f"，公告表頭至 {outer_end:%m/%d}，單週適用日不同，請先向影城確認"
         if not number and outer_start:
@@ -96,7 +103,7 @@ def _detail(html, url, key, today):
                     "venues": _locations(places.split("單人套票")[0]),
                 })
         else:
-            items.append(event)
+            items.extend(split_venues(event, section, outer_start or today))
     return items
 
 

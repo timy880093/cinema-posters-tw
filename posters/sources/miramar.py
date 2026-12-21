@@ -4,7 +4,7 @@ import re
 
 from bs4 import BeautifulSoup
 
-from .offers import announcement, collect_details
+from .offers import announcement, collect_details, split_venues
 
 
 INDEX = "https://www.miramarcinemas.tw/News?Category=2"
@@ -40,6 +40,6 @@ def collect(fetch, today):
             f"miramar-{key}", f"{INDEX}&Page={number}&NewsId={key}", title,
             caption if caption != title else "", today, link["href"], ["美麗華大直影城"],
         )
-        return [event] if event else []
+        return split_venues(event, title + " " + caption, today)
 
     return collect_details(entries, read)

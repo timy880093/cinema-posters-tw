@@ -6,7 +6,7 @@ from urllib.parse import urljoin
 
 from bs4 import BeautifulSoup
 
-from .offers import announcement, clean, collect_details
+from .offers import announcement, clean, collect_details, split_venues
 
 
 INDEX = "https://www.venice-cinemas.com.tw/news.php?PID=2"
@@ -16,7 +16,8 @@ DETAIL = "https://www.venice-cinemas.com.tw/news-view.php?sn="
 def collect(fetch, today):
     links = {}
     listing = INDEX
-    for number in range(1, 5):
+    number = 1
+    while True:
         page = BeautifulSoup(fetch(listing), "html.parser")
         found = False
         next_url = f"{INDEX}&page={number + 1}"
@@ -35,6 +36,9 @@ def collect(fetch, today):
             raise ValueError("威尼斯公告列表結構不符")
         if not next_page:
             break
+        if len(links) + number >= 90:
+            break
+        number += 1
         listing = next_url
 
     def read(key):
@@ -51,6 +55,7 @@ def collect(fetch, today):
         image = links[key] or (meta["content"] if meta else None)
         event = announcement(f"venice-{key}", url, title, body, date.fromisoformat(published[1]),
                              image, ["中壢威尼斯影城"])
-        return [event] if event else []
+        return split_venues(event, body, today)
 
-    return collect_details(links, read)
+    events, complete = collect_details(links, read)
+    return events, complete and not next_page

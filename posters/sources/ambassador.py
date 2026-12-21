@@ -5,7 +5,7 @@ from urllib.parse import urljoin
 
 from bs4 import BeautifulSoup
 
-from .offers import announcement, collect_details
+from .offers import announcement, collect_details, split_venues
 
 
 INDEX = "https://www.ambassador.com.tw/home/EventList"
@@ -38,6 +38,6 @@ def collect(fetch, today):
             f"ambassador-{details[url]}", url, article.h3.get_text(strip=True),
             body.get_text(" ", strip=True), today, image["src"] if image else None,
         )
-        return [event] if event else []
+        return split_venues(event, body.get_text(" ", strip=True), today)
 
     return collect_details(details, read)
