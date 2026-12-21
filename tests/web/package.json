@@ -1,0 +1,11 @@
+{
+  "name": "cinema-posters-web-test",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test browser.test.js"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.1"
+  }
+}
