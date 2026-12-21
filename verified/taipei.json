@@ -1,0 +1,182 @@
+[
+  {
+    "id": "taipei-2026-yokomichi",
+    "source": "taipei",
+    "movie": "橫道世之介",
+    "gift": "聖誕款 A3 原文紀念海報",
+    "week": null,
+    "start": "2026-12-25",
+    "end": "2026-12-25",
+    "dates": [],
+    "venues": [
+      "光點台北"
+    ],
+    "sessions": "12/25 海報特別場",
+    "description": "購買海報特別場電影票，每張票隨票贈送一張，其他場次不適用",
+    "url": "https://www.spot.org.tw/news_events/news.html#gift",
+    "image": "https://www.spot.org.tw/news_events/images/2026_12_new20.jpg",
+    "imageKind": "announcement",
+    "checkedAt": "2026-12-21T14:50:15Z",
+    "origin": "verified"
+  },
+  {
+    "id": "taipei-2026-honey-main",
+    "source": "taipei",
+    "movie": "蜂蜜幸運草",
+    "gift": "主視覺款 A3 紀念海報",
+    "week": null,
+    "start": "2026-12-24",
+    "end": "2026-12-30",
+    "dates": [],
+    "venues": [
+      "光點台北"
+    ],
+    "sessions": "12/24 至 12/30 場次",
+    "description": "開放售票後，購買電影票一張隨票贈一張，數量有限，送完為止",
+    "url": "https://www.spot.org.tw/news_events/news.html#gift",
+    "image": "https://www.spot.org.tw/news_events/images/2026_12_new18.jpg",
+    "imageKind": "announcement",
+    "checkedAt": "2026-12-21T14:50:15Z",
+    "origin": "verified"
+  },
+  {
+    "id": "taipei-2026-honey-yu",
+    "source": "taipei",
+    "movie": "蜂蜜幸運草",
+    "gift": "小優款 A3 紀念海報",
+    "week": null,
+    "start": "2026-12-31",
+    "end": null,
+    "dates": [],
+    "venues": [
+      "光點台北"
+    ],
+    "sessions": "12/31 起場次",
+    "description": "購買電影票一張隨票贈一張，數量有限，送完為止，官網未載明截止日",
+    "url": "https://www.spot.org.tw/news_events/news.html#gift",
+    "image": "https://www.spot.org.tw/news_events/images/2026_12_new18.jpg",
+    "imageKind": "announcement",
+    "checkedAt": "2026-12-21T14:50:15Z",
+    "origin": "verified"
+  },
+  {
+    "id": "taipei-2026-rotterdam",
+    "source": "taipei",
+    "movie": "泡泡糖女孩",
+    "gift": "鹿特丹影展特別版 A3 海報",
+    "week": null,
+    "start": "2026-12-18",
+    "end": null,
+    "dates": [],
+    "venues": [
+      "光點台北"
+    ],
+    "sessions": "12/18 起首輪場次",
+    "description": "購買電影票一張可兌換一張，預售及網路購票也適用，請持票至影城兌換，發完為止",
+    "url": "https://www.spot.org.tw/news_events/news.html#gift",
+    "image": "https://www.spot.org.tw/news_events/images/2026_12_new11.jpg",
+    "imageKind": "announcement",
+    "checkedAt": "2026-12-21T14:50:15Z",
+    "origin": "verified"
+  },
+  {
+    "id": "taipei-2026-south-train",
+    "source": "taipei",
+    "movie": "南國再見，南國",
+    "gift": "火車版典藏工藝 A3 海報",
+    "week": null,
+    "start": "2026-12-18",
+    "end": "2026-12-24",
+    "dates": [],
+    "venues": [
+      "光點台北"
+    ],
+    "sessions": "12/18 至 12/24 場次，限火車版套票",
+    "description": "到光點台北現場售票櫃檯購買 350 元單人套票，內含一張電影票和一張火車版海報，數量有限",
+    "url": "https://www.spot.org.tw/news_events/news.html#gift",
+    "image": "https://www.spot.org.tw/news_events/images/2026_12_new14.jpg",
+    "imageKind": "announcement",
+    "checkedAt": "2026-12-21T14:50:15Z",
+    "origin": "verified"
+  },
+  {
+    "id": "taipei-2026-south-singer",
+    "source": "taipei",
+    "movie": "南國再見，南國",
+    "gift": "歌女 A3 海報",
+    "week": 2,
+    "start": "2026-12-18",
+    "end": "2026-12-24",
+    "dates": [],
+    "venues": [
+      "光點台北"
+    ],
+    "sessions": "12/18 至 12/24 場次",
+    "description": "場次開放售票後，購買或劃位一張指定期間電影票，可兌換歌女款海報一張，送完為止",
+    "url": "https://www.spot.org.tw/news_events/news.html#gift",
+    "image": "https://www.spot.org.tw/news_events/images/2026_12_new16.jpg",
+    "imageKind": "announcement",
+    "checkedAt": "2026-12-21T14:50:15Z",
+    "origin": "verified"
+  },
+  {
+    "id": "taipei-2026-flowers",
+    "source": "taipei",
+    "movie": "海上花",
+    "gift": "典藏工藝 A3 海報",
+    "week": null,
+    "start": null,
+    "end": null,
+    "dates": [],
+    "venues": [
+      "光點台北"
+    ],
+    "sessions": "限典藏工藝海報單人套票",
+    "description": "於光點台北售票櫃檯購買 350 元套票，含電影票、海報各一張，實際適用日期與剩餘數量請洽現場",
+    "url": "https://www.spot.org.tw/news_events/news.html#gift",
+    "image": "https://www.spot.org.tw/news_events/images/2026_11_new13.jpg",
+    "imageKind": "announcement",
+    "checkedAt": "2026-12-21T14:50:15Z",
+    "origin": "verified"
+  },
+  {
+    "id": "taipei-2026-mambo",
+    "source": "taipei",
+    "movie": "千禧曼波",
+    "gift": "典藏工藝 A3 海報",
+    "week": null,
+    "start": null,
+    "end": null,
+    "dates": [],
+    "venues": [
+      "光點台北"
+    ],
+    "sessions": "限典藏工藝海報單人套票",
+    "description": "於光點台北售票櫃檯購買 350 元套票，含電影票、海報各一張，實際適用日期與剩餘數量請洽現場",
+    "url": "https://www.spot.org.tw/news_events/news.html#gift",
+    "image": "https://www.spot.org.tw/news_events/images/2026_11_new11.jpg",
+    "imageKind": "announcement",
+    "checkedAt": "2026-12-21T14:50:15Z",
+    "origin": "verified"
+  },
+  {
+    "id": "taipei-2027-swallowtail",
+    "source": "taipei",
+    "movie": "燕尾蝶 4K全新修復版",
+    "gift": "A3 原文紀念海報",
+    "week": null,
+    "start": "2027-01-01",
+    "end": "2027-01-01",
+    "dates": [],
+    "venues": [
+      "光點台北"
+    ],
+    "sessions": "元旦場",
+    "description": "購買元旦場電影票，每張票隨票贈送一張紀念海報，其他場次不適用",
+    "url": "https://www.spot.org.tw/news_events/news.html#gift",
+    "image": "https://www.spot.org.tw/news_events/images/2027_01_new01.jpg",
+    "imageKind": "announcement",
+    "checkedAt": "2026-12-21T14:50:15Z",
+    "origin": "verified"
+  }
+]

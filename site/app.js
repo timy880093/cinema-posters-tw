@@ -12,6 +12,8 @@ const hosts = {
   in89: ['www.in89cinemax.com', 'img.in89cinemax.com'],
   venice: ['www.venice-cinemas.com.tw'],
   spot: ['www.spot-hs.org.tw'],
+  mld: ['mldcinema.com.tw'],
+  taipei: ['www.spot.org.tw'],
 };
 const kinds = {gift: '特典示意圖', announcement: '活動宣傳圖', movie: '電影主視覺'};
 const clock = new Intl.DateTimeFormat('sv-SE', {
@@ -207,7 +209,9 @@ function showSources() {
     const status = sourceState(s);
     const record = element('span', status + '，收錄 ' + s.count + ' 筆', status === '已更新' ? '' : 'warning');
     const last = s.lastSuccessAt ? '上次完整更新 ' + taipei(s.lastSuccessAt) : '尚無完整更新紀錄';
-    item.append(label, record, element('small', last));
+    const manual = snapshot.events.filter(e => e.source === s.id && e.origin === 'verified').length;
+    const note = (manual ? '，其中 ' + manual + ' 筆人工核對' : '') + (s.id === 'taipei' ? '，排程僅比對圖文清單' : '');
+    item.append(label, record, element('small', last + note));
     list.append(item);
   }
   openDialog($('#sources'));

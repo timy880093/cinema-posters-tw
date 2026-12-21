@@ -34,5 +34,7 @@ SOURCES = {
                ("img.in89cinemax.com",), "https://www.in89.com.tw/index.aspx"),
         Source("venice", "威尼斯影城", "https://www.venice-cinemas.com.tw/news.php?PID=2"),
         Source("spot", "光點華山電影館", "https://www.spot-hs.org.tw/news/events.html"),
+        Source("mld", "MLD 台鋁影城", "https://mldcinema.com.tw/topicList.php"),
+        Source("taipei", "光點台北", "https://www.spot.org.tw/news_events/news.html"),
     )
 }
