@@ -1,0 +1,30 @@
+# 官網與收錄範圍
+
+首批目標為台灣主要連鎖影城及可核對的獨立戲院，以下為 2026-12-21 的入口調查，實際連線結果與收錄筆數依每次更新為準
+
+| 代碼 | 官網 | 取材與風險 |
+| --- | --- | --- |
+| vieshow | [威秀影城](https://www.vscinemas.com.tw/event/index.aspx) | 電影活動與詳情，同頁多週與特殊廳，部分環境回 403 |
+| showtimes | [秀泰影城](https://www.showtimes.com.tw/programs/) | 逐片官網介紹中的特別場、套票、贈品與日期，排除僅寫電影海報的圖片替代文字 |
+| ambassador | [國賓影城](https://www.ambassador.com.tw/home/EventList) | 好康及公告詳情，排除餐飲與非海報贈品 |
+| sk | [新光影城](https://www.skcinemas.com/News/News) | 最新消息與活動內容，拒絕不安全圖源 |
+| miramar | [美麗華影城](https://www.miramarcinemas.tw/News?Category=2) | 影城活動與圖片說明，單靠會員紅利圖不能推定有電影海報 |
+| miranew | [美麗新影城](https://www.miranewcinemas.com/News/Index?type=1) | 影城活動與詳情，排除銀行刷卡頁 |
+| in89 | [in89 豪華影城](https://www.in89cinemax.com/) | 分館活動及電影特別場，區分館別與場次，動態內容無法確認時標記 |
+| venice | [威尼斯影城](https://www.venice-cinemas.com.tw/news.php?PID=2) | 最新活動與週次詳情，部分環境回 403 |
+| spot | [光點華山電影館](https://www.spot-hs.org.tw/news/events.html) | 館內活動及首頁連結的專題頁，個別日期與套票分開 |
+
+## 資料品質
+
+1. 只收官方對外發布的電影海報活動，要有明確贈送、兌換、套票、加購或特典依據，不把電影宣傳圖、立牌、一般片介、卡片、已抽完的得獎名單或新聞轉述當作贈品
+2. 圖片優先順序是特典、活動圖、電影主視覺，保留類型和來源，沒有可用圖時顯示文字，不能因缺圖捨棄有價值的公告
+3. 只讀公開資訊，不登入、不接觸購票或會員交易，不繞過禁止擷取與驗證機制，尊重公告使用限制、robots 規則、限流和拒絕回應，受阻就標示
+4. 針對圖片式公告或機讀受阻來源，可補上逐筆核對的事實、真實核對時間、官方連結與適用日期，手工補充不計作自動成功，售罄、過期或更正要能撤下
+5. 每小時重讀官網，限制各來源總請求數、速率、逾時與回應大小，列表結構改變或 200 的錯誤頁不得被視為成功，個別來源失敗不能清空其他資料
+6. 若官網只呈現宣傳檔期或未說明一般版適用與否，寫明「依官網公告」，不得猜測送完日、適用分店、週次或庫存
+
+## 人工比對範例
+
+- [威秀每週特典](https://www.vscinemas.com.tw/event/detail.aspx?id=4161) 要分辨整檔起訖、單週區間、票種與跨影城限制
+- [秀泰特殊場](https://www.showtimes.com.tw/programs/13243/) 要分辨開賣時間、售票張數、指定放映廳和活動日
+- [光點華山館慶](https://www.spot-hs.org.tw/anniversary/anniversary2026.html) 同頁含不同片、同片不同版本、非連續日期與一般票不送的方案
