@@ -1,0 +1,17 @@
+{
+  "linter": {
+    "rules": {
+      "preset": "none",
+      "correctness": { "preset": "recommended", "noUndeclaredVariables": "error" },
+      "suspicious": { "preset": "recommended" },
+      "security": { "preset": "recommended" },
+      "a11y": {
+        "useAltText": "error",
+        "useHtmlLang": "error",
+        "useValidAriaProps": "error",
+        "useValidAriaRole": "error",
+        "noPositiveTabindex": "error"
+      }
+    }
+  }
+}

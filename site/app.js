@@ -1,3 +1,4 @@
+// biome-ignore lint/suspicious/noRedundantUseStrict: 首頁以傳統 script 載入，需明確開啟嚴格模式
 'use strict';
 
 const $ = selector => document.querySelector(selector);
@@ -58,6 +59,7 @@ function icon(id) {
 
 function validText(value, max) {
   return typeof value === 'string' && value.trim() && [...value].length <= max &&
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: 刻意比對並拒絕外來文字中的控制字元
     !/[\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069]/u.test(value);
 }
 
