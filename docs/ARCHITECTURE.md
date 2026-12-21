@@ -50,3 +50,9 @@
 寫入和部署前各核對當前 main 是否仍指向本次提交，因為 [重新執行會沿用舊提交](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)，僅靠排隊不足以避免舊版覆蓋新版
 
 更新狀態使用 [GitHub Contents API](https://docs.github.com/en/rest/repos/contents#create-or-update-file-contents) 的前版 blob SHA 或同等的原子版本保護，不盲目重試衝突，部署前比對快照仍是這次寫入的版本，部署後比較線上資料與本輪產物的雜湊，允許快取在有限時間內更新
+
+## 排程延遲的取捨
+
+[原生排程](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)有延遲或漏跑的可能，本專案另採[環境計時](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments#wait-timer)在執行器外等待，每批 24 次、逐次檢查。每輪只用短時間的標準執行器，無須額外託管、長期密鑰或讀者觸發。兩條途徑都依賴 GitHub，仍可能一起中斷，並且增加檢查工作的執行次數
+
+[唯一的發布流程](../.github/workflows/publish.yml)會在取得正式發布群組後再次確認本小時內容，避免原生和補位同時收到通知而重複擷取。補位的等待不會鎖住主線發布。操作和停用方式見[維運](OPERATIONS.md#每小時發布檢查)

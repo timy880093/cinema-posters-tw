@@ -13,6 +13,8 @@ import shutil
 import time
 
 from posters.__main__ import read_snapshot, read_verified, unique_object
+from posters.pipeline import utc_now
+from posters.registry import SOURCES
 from posters.validation import MAX_BYTES, require, validate_snapshot
 
 
@@ -62,13 +64,42 @@ def output(**values):
             print(f"{key}={value}", file=stream)
 
 
+def published_this_hour(data: bytes) -> bool:
+    require(len(data) <= MAX_BYTES, "前版過大")
+    snapshot = json.loads(data.decode("utf-8"), object_pairs_hook=unique_object)
+    validate_snapshot(snapshot, allow_original=True)
+    generated = snapshot["generatedAt"]
+    now = utc_now()
+    require(generated <= now, "快照時間晚於現在")
+    # 台灣和 UTC 的整點相同，使用已驗證的 UTC 年月日時即可分辨跨日與跨小時
+    if generated[:13] != now[:13] or len(snapshot["sources"]) != len(SOURCES):
+        return False
+    _, removed = read_verified()
+    if any(e["id"] in removed for e in snapshot["events"]):
+        return False
+    try:
+        published = public_data(hashlib.sha256(data).hexdigest())
+    except (OSError, http.client.HTTPException):
+        return False
+    return published == data and generated[:13] == utc_now()[:13]
+
+
 def previous():
+    only_if_due = os.environ.get("GITHUB_EVENT_NAME") == "schedule" or os.environ.get("ONLY_IF_DUE") == "true"
+    require(not (only_if_due and os.environ.get("REPUBLISH") == "true"), "不可同時指定只重發與按時更新")
     check_main()
     blob, data = current_file()
     path = Path("previous/data.json")
     path.parent.mkdir(exist_ok=True)
     path.write_bytes(data)
-    read_snapshot(path, allow_original=True)
+    if only_if_due:
+        if published_this_hour(data):
+            print("本小時資料已上線，略過擷取、寫入與部署")
+            with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as stream:
+                print("skip=true", file=stream)
+            return
+    else:
+        read_snapshot(path, allow_original=True)
     output(blob=blob)
 
 
@@ -135,11 +166,11 @@ def guard():
     require(blob == os.environ["PUBLISHED_BLOB"], "快照已被後續更新取代")
 
 
-def public_data():
+def public_data(digest=None):
     owner, name = os.environ["GITHUB_REPOSITORY"].split("/")
     conn = http.client.HTTPSConnection(owner.lower() + ".github.io", timeout=10)
     try:
-        conn.request("GET", f"/{name}/data.json?rev={os.environ['DIGEST']}")
+        conn.request("GET", f"/{name}/data.json?rev={digest or os.environ['DIGEST']}")
         with conn.getresponse() as res:
             if res.status != 200:
                 raise OSError(f"公開資料尚未就緒，HTTP {res.status}")

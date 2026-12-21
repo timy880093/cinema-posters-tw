@@ -1,0 +1,37 @@
+name: 每小時檢查海報是否已發布
+run-name: ${{ inputs.mode == 'fault' && '中斷演練，第二輪預期失敗' || inputs.mode == 'trial' && '三輪計時演練，不發布' || '每小時檢查是否漏更，共二十四輪' }}
+on:
+  schedule:
+    - cron: '41 5,17 * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 短測三輪、不寫入的第二輪中斷演練，或正式二十四輪
+        required: true
+        type: choice
+        options: [trial, fault, live]
+        default: trial
+
+permissions: {}
+concurrency:
+  group: cinema-posters-hourly
+  cancel-in-progress: false
+
+jobs:
+  slots:
+    if: >-
+      github.repository == 'timy880093/cinema-posters-tw' &&
+      github.ref == 'refs/heads/main' &&
+      (inputs.mode == 'trial' || inputs.mode == 'fault' || vars.HOURLY_GUARD == 'enabled')
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        slot: ${{ fromJSON((inputs.mode == 'trial' || inputs.mode == 'fault') && '[1,2,3]' || '[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24]') }}
+    permissions:
+      contents: read
+      actions: write
+    uses: ./.github/workflows/hourly-slot.yml
+    with:
+      slot: ${{ matrix.slot }}
+      mode: ${{ inputs.mode || 'live' }}
