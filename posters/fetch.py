@@ -104,6 +104,7 @@ class Fetcher:
         self.last = 0.0
         self.delay = 0.5
         self.stopped = False
+        self.retried_timeout = False
         self.robots: RobotFileParser | None = None
 
     def _check(self, url: str) -> None:
@@ -124,6 +125,16 @@ class Fetcher:
         self.last = time.monotonic()
         try:
             reply = request(url, min(available, 10))
+        except TimeoutError as error:
+            # 每家影城每輪只容許一次暫時逾時重試，仍計入原請求、速率及總時間限制
+            if self.retried_timeout:
+                raise FetchError("連線逾時") from error
+            self.retried_timeout = True
+            return self._send(url)
+        except ssl.SSLError as error:
+            raise FetchError("TLS 驗證或連線失敗") from error
+        except socket.gaierror as error:
+            raise FetchError("DNS 解析失敗") from error
         except (OSError, ValueError, http.client.HTTPException) as error:
             raise FetchError("連線或回應格式錯誤") from error
         if time.monotonic() > self.deadline:

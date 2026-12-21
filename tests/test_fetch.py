@@ -1,5 +1,6 @@
 from email.message import Message
 import socket
+import ssl
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -85,6 +86,40 @@ class FetcherTests(unittest.TestCase):
         self.fetch = Fetcher(SITE)
         self.request = self.enterContext(patch("posters.fetch.request"))
         self.sleep = self.enterContext(patch("posters.fetch.time.sleep"))
+
+    def test_only_one_extra_request_per_source_after_a_timeout(self):
+        self.request.side_effect = [OK_ROBOTS, TimeoutError("不可記錄"), OK_PAGE,
+                                    TimeoutError("不可記錄"), OK_PAGE]
+        self.assertEqual(self.fetch(SITE.url), OK_PAGE[2])
+        with self.assertRaisesRegex(FetchError, "連線逾時") as error:
+            self.fetch(SITE.url)
+        self.assertNotIn("不可記錄", str(error.exception))
+        self.assertEqual(self.request.call_count, 4)
+        self.assertEqual(self.fetch.count, 4)
+        self.assertEqual(self.sleep.call_count, 3)
+
+    def test_robot_timeout_is_budgeted_and_rejection_never_retried(self):
+        self.request.side_effect = [TimeoutError(), (403, None, ""), OK_PAGE]
+        with self.assertRaisesRegex(FetchError, "403"):
+            self.fetch(SITE.url)
+        self.assertEqual(self.request.call_count, 2)
+        self.assertEqual(self.request.call_args.args[0], ROBOT_URL)
+        self.assertTrue(self.fetch.stopped)
+        self.request.reset_mock()
+        self.request.side_effect = [TimeoutError(), OK_ROBOTS]
+        with patch("posters.fetch.MAX_REQUESTS", 1), self.assertRaises(FetchError):
+            Fetcher(SITE)(SITE.url)
+        self.assertEqual(self.request.call_count, 1)
+
+    def test_tls_and_dns_errors_do_not_retry_or_leak_details(self):
+        for exc, message in [(ssl.SSLError("秘密"), "TLS"), (socket.gaierror("秘密"), "DNS")]:
+            with self.subTest(exc=exc):
+                self.request.reset_mock()
+                self.request.side_effect = exc
+                with self.assertRaisesRegex(FetchError, message) as err:
+                    Fetcher(SITE)(SITE.url)
+                self.assertEqual(self.request.call_count, 1)
+                self.assertNotIn("秘密", str(err.exception))
 
     def test_invalid_url_refused_before_any_request(self):
         with self.assertRaises(FetchError):

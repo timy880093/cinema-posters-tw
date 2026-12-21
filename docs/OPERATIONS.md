@@ -10,6 +10,7 @@
 ## 失敗處理
 
 1. 單一來源異常先確認 HTTP 狀態、結構、網站限制和最近一次可信內容，保留日期與來源，不反覆強抓，更新最小測試片段後才修解析
+   - 每家影城每輪遇到網路逾時最多重試一次，同樣計入請求及時間上限。HTTP 401、403、429、503 立即停讀該來源，不重試，TLS 與 DNS 錯誤僅記錄分類，不輸出回應原文
 2. 全部來源異常時除明確下架外保留線上檔，驗證失敗時一律保留線上檔，不把異常頁當空資料發布，原因解除後由主線手動重跑
 3. 若錯誤在程式或人工核對內容，開修復或還原 PR，檢查歷史快照與修復後新資料，必要時恢復上次通過驗證的資料版本再發布，禁止強推歷史
 4. 若資料已寫入但部署失敗，檢查 Pages 來源、環境保護、權限和產物，從主線重新發布並比較線上資料
@@ -27,7 +28,7 @@
 - [更新海報與發布網站](../.github/workflows/publish.yml) 限 `main`。收集工作驗證前一版並寫出新 JSON，寫入工作在另一部執行器重驗內容，按舊版本號更新 `snapshots`。僅最後工作經 `github-pages` 環境授權部署
 - [快照分支](https://github.com/timy880093/cinema-posters-tw/tree/snapshots) 只存 `data.json`。首次建置從已審查的主線執行 `python -m posters --bootstrap --output dist/data.json`，逐站抽查、離線驗證後只將該檔放入沒有程式碼歷史的獨立分支。已存在此分支時禁止重新初始化
 - 網站成品只含 HTML、CSS、JavaScript、SVG 和同一份 JSON。建置時為資產網址加上版本，發布前比對主線與快照，發布後下載線上公開資料，最長約兩分鐘等待快取傳播並核對 SHA-256
-- 到[執行紀錄](https://github.com/timy880093/cinema-posters-tw/actions/workflows/publish.yml) 查看本次觸發原因及各來源自動、人工筆數。成功代表網站已收到同一版資料，個別影城仍可能失聯。請再開[資料](https://timy880093.github.io/cinema-posters-tw/data.json)確認 `sources` 狀態與 `events` 的 `checkedAt`
+- 到[執行紀錄](https://github.com/timy880093/cinema-posters-tw/actions/workflows/publish.yml) 查看本次觸發原因及各來源本輪自動、沿用自動、人工核對筆數。沿用表示與前版整筆相同，包含原核對時間。成功代表網站已收到同一版資料，個別影城仍可能失聯。請再開[資料](https://timy880093.github.io/cinema-posters-tw/data.json)確認 `sources` 狀態與 `events` 的 `checkedAt`
 - 歷史資料保留在公開 Git 記錄，下架影響目前網站和後續輸出。若原始提交涉及敏感內容，另走[私人通報](../SECURITY.md)處置，不能只靠撤除清單
 
 ## 寫入後部署失敗
