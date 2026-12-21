@@ -15,6 +15,27 @@
 
 測試通過須核對使用的 fixture 與目標行為，空測試、沒有檢查內容的 200 回應或光有綠燈不算完成
 
+## 合併前靜態檢查
+
+在專案根目錄啟用 [Python 虛擬環境](../README.md#本機預覽)，準備 Node.js、[actionlint 1.7.12](https://github.com/rhysd/actionlint/releases/tag/v1.7.12) 與 [ShellCheck](https://github.com/koalaman/shellcheck#installing)，再執行與 [`lint`](../.github/workflows/lint.yml) 相同的檢查
+
+```sh
+shellcheck --version
+actionlint
+python -m pip install --only-binary :all: --require-hashes -r requirements-lint.txt
+ruff check .
+rumdl check .
+npm ci --prefix tests/web --ignore-scripts --no-fund --no-audit
+npm run lint --prefix tests/web
+```
+
+| 工具 | 檢查範圍 | 可在暫存副本驗證的失敗案例 |
+| --- | --- | --- |
+| actionlint、ShellCheck | 所有 GitHub Actions 工作流程及內嵌 Shell 指令 | `needs` 指向不存在的工作、Shell 變數未加引號導致分詞 |
+| Ruff | Python 程式、腳本及測試，依最低支援版本 3.12 檢查 | 使用未定義名稱、匯入未使用的套件 |
+| rumdl | Markdown 文件，保留繁中長段落與表格 | 標題跳級、空連結 |
+| Biome | 網站的 JS、HTML、SVG、CSS，瀏覽器測試與人工核對 JSON，警告也會失敗 | 未宣告變數、重複屬性、未知 CSS 屬性、重複 JSON 鍵 |
+
 ## 交叉審查補強
 
 - 同片甲館 22 日、乙館 25 日，查甲館與 25 日不能命中，單邊未知日期不命中指定日，跨台北午夜後刷新狀態

@@ -278,7 +278,7 @@ test('台北跨午夜切換已結束，過兩小時顯示延遲，失敗與無�
 
 for (const width of [320, 390, 1440]) {
   test(width + ' 像素寬時，先繪製讀取畫面再顯示活動不會推移頁尾與狀態', async t => {
-    const {page} = await visit(t, {width, onRead: async (route, reads, tab) => {
+    const {page} = await visit(t, {width, onRead: async (route, _reads, tab) => {
       await tab.locator('#loading').waitFor();
       await tab.evaluate(() => new Promise(resolve => {
         const observer = new PerformanceObserver(list => {
