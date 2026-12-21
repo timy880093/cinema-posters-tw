@@ -56,3 +56,6 @@
 | [#11](https://github.com/timy880093/cinema-posters-tw/pull/11) | `6e4baf5` | `b6703cc` | 複核每來源一次逾時重試、停止條件和沿用筆數 | [131 項 Python、15 項瀏覽器](https://github.com/timy880093/cinema-posters-tw/actions/runs/50830371958) |
 | [#12](https://github.com/timy880093/cinema-posters-tw/pull/12) | `0538a2a` | `fa12f39` | 獨立比對首排、逐家篩選、全部活動保留、窄螢幕圖種和載圖量 | [131 項 Python、18 項瀏覽器](https://github.com/timy880093/cinema-posters-tw/actions/runs/50830928491) |
 | [#13](https://github.com/timy880093/cinema-posters-tw/pull/13) | `286b431` | `51878c1` | 審查代理複核更新按鈕名稱、大圖鍵盤捲動和關閉後焦點 | [131 項 Python、20 項瀏覽器](https://github.com/timy880093/cinema-posters-tw/actions/runs/50832967351) |
+| [#15](https://github.com/timy880093/cinema-posters-tw/pull/15) | `b3cf8bf` | `754e7a4` | 核對同片第 7 週、週年、空白、首週與多週方案，真實快照在 320 與 390 寬各可查到三家 | [131 項 Python、24 項瀏覽器](https://github.com/timy880093/cinema-posters-tw/actions/runs/50835448626) |
+| [#14](https://github.com/timy880093/cinema-posters-tw/pull/14) | `1723ce9` | `ef6a585` | 補測一般 2D、只有特定版本贈送、各館適用日與領取時間，修正普通購票漏收後複核 | [138 項 Python、24 項瀏覽器](https://github.com/timy880093/cinema-posters-tw/actions/runs/50835867783) |
+| [#16](https://github.com/timy880093/cinema-posters-tw/pull/16) | `fe48318` | `5edd2c2` | 補充計畫審查加入舊分頁、重送、復原，獨立重播名單升級與跨館連結阻擋 | [138 項 Python、26 項瀏覽器](https://github.com/timy880093/cinema-posters-tw/actions/runs/50836759867) |
