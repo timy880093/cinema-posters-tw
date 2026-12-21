@@ -101,6 +101,27 @@ class ShowtimesTest(unittest.TestCase):
         detail = DETAIL.replace("1 張 聖誕場限定海報、", "").replace("發放)", "發放)<br>如海報毀損恕無法退票")
         self.assertEqual(self.collect(detail), ([], True))
 
+    def test_single_format_purchase_with_or_without_price(self):
+        original = "1 張 電影票、1 張 聖誕場限定海報、1 杯 飲料 (贈品將於 入場時 發放)"
+        for price in ("$400 / 人", ""):
+            with self.subTest(price=price):
+                detail = DETAIL.replace("$400 / 人", price).replace(original, "凡購買本片電影票1張，即贈送1張紀念海報")
+                events, complete = self.collect(detail)
+                self.assertTrue(complete)
+                self.assertEqual(len(events), 2)
+                for event in events:
+                    self.assertIn("紀念海報", event["gift"])
+                    self.assertIn("2D", event["sessions"])
+                    self.assertIn("19:00" if "大巨蛋秀泰" in event["venues"] else "20:20", event["sessions"])
+                    if price:
+                        self.assertIn(price, event["description"])
+                    self.assertNotIn("None", event["description"])
+
+    def test_unmatched_multiple_formats_do_not_share_one_gift(self):
+        for rules in ("【放映版本】2D、4DX", "【放映版本 / 影城 / 票價】<br>2D：甲館<br>4DX：乙館"):
+            with self.subTest(rules=rules), self.assertRaises(ValueError):
+                self.collect(DETAIL.replace("【放映版本】2D", rules))
+
     def test_unsafe_image_and_two_dates(self):
         detail = DETAIL.replace("12/25 (五)", "12/22 (二)、12/25 (五)").replace("、文心秀泰", "")
         events, _ = self.collect(detail.replace("assets.showtimes.com.tw", "127.0.0.1"))

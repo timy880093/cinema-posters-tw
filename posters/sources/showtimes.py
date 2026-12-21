@@ -48,8 +48,11 @@ def _venue_dates(lines):
 def _posters(content, formats, session):
     gifts = []
     restricted = None
-    versions = {v.strip() for v in formats.split("、") if v.strip()}
-    by_version = not content[0] or any(re.match(r"[（(]\d+[）)]|凡購買", line) for line in content)
+    versions = {v.strip() for v in re.split(r"[、，,／/]", formats) if v.strip()}
+    # 「凡購買」也常用於普通票，不能據此把單一版本的活動當成分版方案
+    by_version = len(versions) > 1 or any(
+        re.match(r"[（(]\d+[）)]\s*凡購買.{1,80}指定", line) for line in content
+    )
     for line in content:
         if "海報" not in line or re.search(r"退票|毀損|不贈送?海報", line):
             continue
@@ -112,11 +115,15 @@ def _parse(html, ident, url):
     gifts, restricted = _posters(content, formats, session)
     if not gifts:
         return []
+    if any(line.startswith("【放映版本") and not line.startswith("【放映版本】") for line in lines):
+        raise ValueError("秀泰複合放映版本無法辨識")
     meta = page.select_one(".seo-meta")
     release = re.search(r"上映日期[：:]\s*(20\d\d)-(\d\d)-", meta.get_text() if meta else "")
     image = page.select_one("img.seo-poster")
     limit = re.search(r"每人限購\s*\d+\s*張", body)
-    desc = [offer] if offer else [f"限 {restricted} 指定場次兌換"]
+    desc = [offer] if offer else []
+    if restricted:
+        desc.append(f"限 {restricted} 指定場次兌換")
     pickup = [line.strip("※ ") for line in content if "特典領取期間" in line]
     if len(pickup) > 1:
         raise ValueError("秀泰有多組領取期間")
@@ -153,7 +160,7 @@ def _parse(html, ident, url):
             id=f"showtimes-{ident}-{key(venue, restricted) if restricted else key(venue)}",
             movie=name, gift="、".join(gifts),
             week=week(title.get_text()), venues=[venue] if venue else [],
-            sessions="，".join(filter(None, sessions)) or None, description="，".join(desc),
+            sessions="，".join(filter(None, sessions)) or None, description="，".join(desc) or "領取方式依影城公告",
             url=url, **applicable, **picture(SOURCE, url, image and image.get("src"), "movie"),
         ))
     return events
