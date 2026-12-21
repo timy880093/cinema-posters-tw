@@ -1,0 +1,153 @@
+"""用離線替身驗證發布順序與版本，測試不需要 GitHub 憑證"""
+
+import base64
+import hashlib
+import json
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from posters.registry import SOURCES
+from scripts import release
+
+
+def empty_snapshot(time):
+    return json.dumps({
+        "version": 1, "generatedAt": time, "events": [],
+        "sources": [dict(id=s.id, name=s.name, url=s.url, count=0, status="ok", lastSuccessAt=time)
+                    for s in SOURCES.values()],
+    }, ensure_ascii=False).encode()
+
+
+class DeliveryTests(unittest.TestCase):
+    def setUp(self):
+        tmp = self.enterContext(tempfile.TemporaryDirectory())
+        old_cwd = Path.cwd()
+        self.addCleanup(os.chdir, old_cwd)
+        os.chdir(tmp)
+        self.enterContext(patch.dict(os.environ, {
+            "GITHUB_REF": "refs/heads/main", "GITHUB_SHA": "a" * 40, "GITHUB_OUTPUT": "out",
+            "GITHUB_REPOSITORY": "example/cinema", "PREVIOUS_BLOB": "b" * 40,
+        }))
+        self.real_api = release.github
+        self.enterContext(patch.object(release, "github", side_effect=self.request))
+        self.main = "a" * 40
+        self.blob = "b" * 40
+        self.prior = empty_snapshot("2026-01-01T00:00:00Z")
+        self.latest = empty_snapshot("2026-01-01T01:00:00Z")
+        self.writes = []
+        Path("site").mkdir()
+        for name in release.ASSETS:
+            (Path("site") / name).write_text(f"檔案 {name}")
+        Path("incoming").mkdir()
+        Path("incoming/data.json").write_bytes(self.latest)
+
+    def request(self, path, payload=None):
+        if path == "git/ref/heads/main":
+            return {"object": {"sha": self.main}}
+        if path == "contents/data.json?ref=snapshots":
+            return {"sha": self.blob, "content": base64.b64encode(self.prior).decode(),
+                    "type": "file", "encoding": "base64"}
+        self.assertEqual(path, "contents/data.json")
+        self.assertEqual(payload["branch"], "snapshots")
+        self.assertEqual(payload["sha"], self.blob)
+        self.writes.append(payload)
+        self.prior = base64.b64decode(payload["content"])
+        self.blob = "c" * 40
+        return {"content": {"sha": self.blob}}
+
+    def test_previous_write_and_guard_use_identical_json(self):
+        release.previous()
+        self.assertEqual(Path("previous/data.json").read_bytes(), self.prior)
+        self.assertIn(f"blob={self.blob}", Path("out").read_text())
+        Path("site/test.secret").write_text("不應發布")
+        release.write()
+        self.assertEqual(self.prior, self.latest)
+        self.assertEqual(len(self.writes), 1)
+        self.assertEqual({p.name for p in Path("dist").iterdir()}, set(release.ASSETS) | {"data.json"})
+        self.assertEqual(Path("dist/data.json").read_bytes(), self.latest)
+        self.assertIn("digest=" + hashlib.sha256(self.latest).hexdigest(), Path("out").read_text())
+        with patch.dict(os.environ, {"PUBLISHED_BLOB": self.blob}):
+            release.guard()
+            self.blob = "e" * 40
+            with self.assertRaises(ValueError):
+                release.guard()
+
+    def test_old_main_and_other_branches_are_rejected(self):
+        self.main = "d" * 40
+        for fn in (release.previous, release.write, release.guard):
+            with self.subTest(fn=fn.__name__), self.assertRaises(ValueError):
+                fn()
+        self.main = "a" * 40
+        with patch.dict(os.environ, {"GITHUB_REF": "refs/heads/feat/old"}):
+            with self.assertRaises(ValueError):
+                release.write()
+        self.assertEqual(self.writes, [])
+
+    def test_conflict_or_invalid_file_never_replaces_previous(self):
+        self.blob = "f" * 40
+        with self.assertRaises(ValueError):
+            release.write()
+        self.blob = "b" * 40
+        for bad in (b"{}", self.prior, b"bad", b"[]" * 600000):
+            with self.subTest(size=len(bad)), self.assertRaises(ValueError):
+                Path("incoming/data.json").write_bytes(bad)
+                release.write()
+        self.assertEqual(self.writes, [])
+
+    def test_full_outage_requires_a_real_withdrawal(self):
+        latest = json.loads(self.latest)
+        for s in latest["sources"]:
+            s["status"] = "error"
+            s["lastSuccessAt"] = None
+        Path("incoming/data.json").write_text(json.dumps(latest))
+        with self.assertRaisesRegex(ValueError, "全敗"):
+            release.write()
+        self.assertFalse(self.writes)
+
+    def test_new_push_during_staging_stops_before_write(self):
+        def newer_commit(data):
+            self.main = "d" * 40
+        with patch.object(release, "stage", side_effect=newer_commit):
+            with self.assertRaisesRegex(ValueError, "主線已更新"):
+                release.write()
+        self.assertFalse(self.writes)
+
+    def test_conflict_response_is_not_retried(self):
+        with patch("scripts.release.http.client.HTTPSConnection") as connect, \
+             patch.dict(os.environ, {"GH_TOKEN": "測試專用"}):
+            connection = connect.return_value
+            connection.getresponse.return_value.__enter__.return_value.status = 409
+            with self.assertRaisesRegex(ValueError, "409"):
+                self.real_api("contents/data.json", {"branch": "snapshots"})
+            self.assertEqual(connection.request.call_count, 1)
+            connection.close.assert_called_once()
+
+    def test_link_cannot_add_files_to_pages(self):
+        target = Path("site/app.js")
+        target.unlink()
+        target.symlink_to("../incoming/data.json")
+        with self.assertRaises(ValueError):
+            release.write()
+        self.assertEqual(self.writes, [])
+
+    def test_new_release_can_recover_from_failed_deployment(self):
+        release.write()
+        with patch.dict(os.environ, {"PUBLISHED_BLOB": self.blob, "DIGEST": "0" * 64}):
+            with patch.object(release, "public_data", return_value=b"stale"):
+                with self.assertRaises(ValueError):
+                    release.online(attempts=1)
+        after = empty_snapshot("2026-01-01T02:00:00Z")
+        Path("incoming/data.json").write_bytes(after)
+        with patch.dict(os.environ, {"PREVIOUS_BLOB": self.blob}):
+            release.write()
+        with patch.dict(os.environ, {"PUBLISHED_BLOB": self.blob,
+                                     "DIGEST": hashlib.sha256(after).hexdigest()}):
+            release.guard()
+            with patch.object(release, "public_data", side_effect=[OSError(), b"stale", after]), \
+                 patch.object(release.time, "sleep") as delay:
+                release.online(attempts=3)
+                self.assertEqual(delay.call_count, 2)
+        self.assertEqual(self.prior, after)

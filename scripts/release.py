@@ -1,0 +1,162 @@
+"""依序取得前版、核對寫入版本、組合靜態站，最後驗證公開資料"""
+
+import argparse
+import base64
+import gzip
+import hashlib
+import http.client
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import time
+
+from posters.__main__ import read_snapshot, read_verified, unique_object
+from posters.validation import MAX_BYTES, require, validate_snapshot
+
+
+ASSETS = ("index.html", "styles.css", "ticket.svg", "app.js")
+DATA = Path("incoming/data.json")
+
+
+def github(path, payload=None):
+    conn = http.client.HTTPSConnection("api.github.com", timeout=20)
+    try:
+        headers = {
+            "Authorization": "Bearer " + os.environ["GH_TOKEN"],
+            "Accept": "application/vnd.github+json",
+            "Content-Type": "application/json",
+            "User-Agent": "cinema-posters-tw-release",
+        }
+        conn.request(
+            "PUT" if payload else "GET", f"/repos/{os.environ['GITHUB_REPOSITORY']}/{path}",
+            json.dumps(payload).encode() if payload else None, headers,
+        )
+        with conn.getresponse() as res:
+            require(res.status == 200, f"GitHub 回應 {res.status}，此次發布停止")
+            return json.load(res)
+    finally:
+        conn.close()
+
+
+def check_main():
+    require(os.environ["GITHUB_REF"] == "refs/heads/main", "只允許從主線發布")
+    current = github("git/ref/heads/main")["object"]["sha"]
+    require(os.environ["GITHUB_SHA"] == current, "主線已更新，不發布舊版")
+
+
+def current_file():
+    obj = github("contents/data.json?ref=snapshots")
+    require(obj["type"] == "file" and obj["encoding"] == "base64", "資料分支內容不符")
+    require(re.fullmatch("[0-9a-f]{40}", obj["sha"]), "檔案版本不符")
+    data = base64.b64decode(obj["content"].replace("\n", ""), validate=True)
+    require(len(data) <= MAX_BYTES, "前版過大")
+    return obj["sha"], data
+
+
+def output(**values):
+    with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as stream:
+        for key, value in values.items():
+            require(re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", value), "輸出版本格式錯誤")
+            print(f"{key}={value}", file=stream)
+
+
+def previous():
+    check_main()
+    blob, data = current_file()
+    path = Path("previous/data.json")
+    path.parent.mkdir(exist_ok=True)
+    path.write_bytes(data)
+    read_snapshot(path)
+    output(blob=blob)
+
+
+def stage(data):
+    target = Path("dist")
+    target.mkdir(exist_ok=True)
+    require(not target.is_symlink(), "拒絕連結目錄")
+    require({p.name for p in target.iterdir()} <= set(ASSETS) | {"data.json"}, "發布目錄有額外檔案")
+    for name in ASSETS:
+        src = Path("site", name)
+        require(src.is_file() and not src.is_symlink(), "網站檔案不存在或是連結")
+        require(not (target / name).is_symlink(), "拒絕輸出至連結")
+        shutil.copyfile(src, target / name)
+    require(not (target / "data.json").is_symlink(), "拒絕輸出至連結")
+    (target / "data.json").write_bytes(data)
+    index = target / "index.html"
+    html = index.read_text(encoding="utf-8")
+    for name in ("app.js", "styles.css", "ticket.svg"):
+        version = hashlib.sha256((target / name).read_bytes()).hexdigest()[:12]
+        html = html.replace(f'"./{name}"', f'"./{name}?v={version}"')
+    index.write_text(html, encoding="utf-8")
+    size = sum(len(gzip.compress(p.read_bytes())) for p in target.iterdir())
+    print(f"發布核心檔案 gzip 合計 {size} bytes")
+    require(size <= 100 * 1024, "超過核心流量預算，請縮小歷史資料或拆分載入")
+
+
+def write():
+    check_main()
+    blob, before = current_file()
+    require(blob == os.environ["PREVIOUS_BLOB"], "前版已變動，不覆蓋其他更新")
+    old = json.loads(before.decode("utf-8"), object_pairs_hook=unique_object)
+    validate_snapshot(old)
+    require(DATA.is_file() and not DATA.is_symlink(), "不接受非一般檔案")
+    latest = read_snapshot(DATA)
+    require(latest["generatedAt"] > old["generatedAt"], "快照時間未前進")
+    manual, removed = read_verified()
+    require(not any(e["id"] in removed for e in latest["events"]), "新快照含下架項目")
+    if all(row["status"] == "error" for row in latest["sources"]):
+        retained = [e for e in old["events"] if e["id"] not in removed]
+        require(len(retained) < len(old["events"]) and latest["events"] == retained, "全敗僅允許下架")
+    else:
+        require(all(e in manual for e in latest["events"] if e["origin"] == "verified"), "未核對的人工項目")
+    content = DATA.read_bytes()
+    stage(content)
+    check_main()
+    saved = github("contents/data.json", {
+        "branch": "snapshots", "sha": blob,
+        "message": "更新影城資訊 " + latest["generatedAt"],
+        "content": base64.b64encode(content).decode("ascii"),
+    })
+    output(blob=saved["content"]["sha"], digest=hashlib.sha256(content).hexdigest())
+
+
+def guard():
+    check_main()
+    blob, _ = current_file()
+    require(blob == os.environ["PUBLISHED_BLOB"], "快照已被後續更新取代")
+
+
+def public_data():
+    owner, name = os.environ["GITHUB_REPOSITORY"].split("/")
+    conn = http.client.HTTPSConnection(owner.lower() + ".github.io", timeout=10)
+    try:
+        conn.request("GET", f"/{name}/data.json?rev={os.environ['DIGEST']}")
+        with conn.getresponse() as res:
+            if res.status != 200:
+                raise OSError(f"公開資料尚未就緒，HTTP {res.status}")
+            return res.read(MAX_BYTES + 1)
+    finally:
+        conn.close()
+
+
+def online(attempts=15):
+    for index in range(attempts):
+        try:
+            actual = hashlib.sha256(public_data()).hexdigest()
+            if actual == os.environ["DIGEST"]:
+                print(f"線上資料與寫入版本相符 {actual}")
+                return
+        except (OSError, http.client.HTTPException):
+            pass
+        if index + 1 < attempts:
+            time.sleep(8)
+    raise ValueError("公開站未在期限內提供本次快照")
+
+
+if __name__ == "__main__":
+    operations = {"previous": previous, "write": write, "guard": guard, "online": online}
+    parser = argparse.ArgumentParser(description="海報場發布驗證")
+    parser.add_argument("step", choices=operations)
+    operations[parser.parse_args().step]()
