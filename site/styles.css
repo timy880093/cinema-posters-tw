@@ -21,7 +21,7 @@ a { color: var(--blue); text-underline-offset: .18em; }
 input, select, button { font: inherit; color: inherit; border: 0; padding: 0; background: none; }
 button, select, input[type="date"] { cursor: pointer; }
 button:disabled { cursor: wait; }
-button:focus-visible, a:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+button:focus-visible, a:focus-visible, #count:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 svg { width: 1.25em; height: 1.25em; fill: none; stroke: currentColor; stroke-width: 1.85; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .wrap { width: min(1264px, 91%); margin-inline: auto; }
 .accessible { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
@@ -35,7 +35,8 @@ h1 { gap: 9px; letter-spacing: .025em; font-weight: 900; font-size: 32px; }
 #sources-label { margin-left: 12px; font-weight: 600; }
 .delayed #sources-label { color: var(--yellow); }
 main { flex: 1; }
-#stale { color: var(--wine); font-weight: 600; margin-top: 20px; }
+#stale { display: flex; align-items: center; gap: 12px; color: var(--wine); font-weight: 600; margin-top: 16px; }
+#refresh { flex: none; min-height: 44px; color: var(--blue); text-decoration: underline; text-underline-offset: .18em; }
 #filters { min-width: 0; display: grid; grid-template-columns: 2.1fr 1fr 1fr; gap: 16px; border: 0; padding: 28px 0 16px; }
 .field { position: relative; min-width: 0; height: 52px; border-radius: 8px; border: 1px solid #acbcd1; }
 .field svg { position: absolute; margin: 0 16px; color: var(--ink); pointer-events: none; }

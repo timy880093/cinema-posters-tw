@@ -65,6 +65,7 @@ async function visit(t, options = {}) {
     requests.push(url);
     if (url === base + 'data.json') {
       reads++;
+      if (options.onRead) return options.onRead(route, reads);
       if (options.failOnce && reads === 1) return route.fulfill({status: 503});
       return route.fulfill({json: options.snapshot || data()});
     }
@@ -277,4 +278,76 @@ test('首頁第一排優先不同電影，同片換週及分館仍可查到全�
   assert.equal(await page.locator('article').count(), 3);
   await page.getByRole('searchbox').fill('星海 分館 2');
   assert.match(await page.locator('article').innerText(), /第 3 週/);
+});
+
+for (const remaining of [true, false]) {
+  test('台北跨午夜關閉明細，鍵盤焦點回到' + (remaining ? '同一活動' : '結果筆數'), async t => {
+    const {page} = await visit(t);
+    const opener = page.getByRole('button', {name: remaining ? /查看八又二分之一/ : /查看星海.*IMAX/});
+    await opener.focus();
+    await page.keyboard.press('Enter');
+    await page.clock.fastForward(60_000);
+    assert.ok(await page.locator('#detail').isVisible());
+    await page.keyboard.press('Escape');
+    await page.getByText('共 4 筆').waitFor();
+    const target = remaining ? opener : page.locator('#count');
+    assert.ok(await target.evaluate(el => el === document.activeElement));
+  });
+}
+
+test('資料過期可手動重新整理，失敗保留可查資料，成功延續篩選條件', async t => {
+  const updated = data([{...events[1], gift: '更新後的海報'}]);
+  updated.generatedAt = '2026-12-22T18:00:00Z';
+  const {page, requests} = await visit(t, {
+    onRead: (route, reads) => reads === 2 ? route.fulfill({status: 503}) :
+      route.fulfill({json: reads === 1 ? data() : updated}),
+  });
+  const reads = () => requests.filter(url => url === base + 'data.json').length;
+  const refresh = page.getByRole('button', {name: '重新整理'});
+  assert.ok(await refresh.isHidden());
+  await page.getByRole('searchbox').fill('星海');
+  await page.getByLabel('影城', {exact: true}).selectOption('vieshow');
+  await page.getByLabel('活動日期').fill('2026-12-25');
+  await page.clock.fastForward(7_300_000);
+  assert.equal(reads(), 1);
+  assert.ok(await refresh.isVisible());
+  await refresh.click();
+  await page.getByText(/重新整理失敗/).waitFor();
+  assert.match(await page.locator('article').innerText(), /限量 A3 海報/);
+  await refresh.click();
+  await page.getByText('更新後的海報').waitFor();
+  assert.ok(await refresh.isHidden());
+  assert.equal(await page.getByRole('searchbox').inputValue(), '星海');
+  assert.equal(await page.getByLabel('活動日期').inputValue(), '2026-12-25');
+  assert.equal(await page.getByLabel('影城', {exact: true}).inputValue(), 'vieshow');
+  assert.equal(await page.locator('#cinema-filter option').count(), 3);
+  await page.clock.fastForward(7_300_000);
+  assert.ok(await refresh.isVisible());
+  assert.equal(reads(), 3);
+});
+
+test('重複點擊只送一次更新請求，較舊的快照不能覆蓋現有資料', async t => {
+  let resume;
+  const pending = new Promise(resolve => { resume = resolve; });
+  const {page, requests} = await visit(t, {
+    onRead: async (route, reads) => {
+      if (reads === 1) return route.fulfill({json: data()});
+      await pending;
+      return route.fulfill({json: {...data([]), generatedAt: '2026-12-22T14:00:00Z'}});
+    },
+  });
+  await page.clock.fastForward(7_300_000);
+  const refresh = page.getByRole('button', {name: '重新整理'});
+  const sent = page.waitForRequest(base + 'data.json');
+  await refresh.evaluate(button => {
+    button.click();
+    button.click();
+  });
+  await sent;
+  assert.ok(await refresh.isDisabled());
+  resume();
+  await page.getByText(/尚無較新資料/).waitFor();
+  assert.ok(await refresh.isEnabled());
+  assert.match(await page.locator('#events').innerText(), /限量 A3 海報/);
+  assert.equal(requests.filter(url => url === base + 'data.json').length, 2);
 });

@@ -25,6 +25,9 @@ const query = $('#query');
 const cinema = $('#cinema-filter');
 const date = $('#date-filter');
 const detail = $('#detail');
+const refresh = $('#refresh');
+const staleMessage = $('#stale-message');
+const warning = staleMessage.textContent;
 const prompt = $('#prompt');
 const sources = new Map();
 let snapshot;
@@ -362,6 +365,7 @@ function card(e) {
   open.setAttribute('aria-haspopup', 'dialog');
   open.setAttribute('aria-label', '查看' + e.movie + '，' + sources.get(e.source).name +
     (e.week ? '第 ' + e.week + ' 週' : '') + '，' + (e.sessions || e.gift));
+  open.dataset.eventId = e.id;
   open.onclick = () => showDetail(e);
   title.append(open);
   const facts = element('div', '', 'facts');
@@ -400,8 +404,14 @@ function render() {
   for (const button of $('#periods').children) {
     button.setAttribute('aria-pressed', String(!date.value && button.dataset.period === period));
   }
+  const focused = document.activeElement?.dataset.eventId;
   near.disconnect();
-  $('#events').replaceChildren(...entries.map(card));
+  const results = $('#events');
+  results.replaceChildren(...entries.map(card));
+  if (focused) {
+    const index = entries.findIndex(event => event.id === focused);
+    (results.children[index]?.querySelector('button') || $('#count')).focus();
+  }
   prompt.hidden = true;
   if (entries.length) return;
   if (filtered) {
@@ -415,30 +425,57 @@ function render() {
 }
 
 async function load() {
-  $('#updated').textContent = '正在更新';
-  prompt.hidden = true;
-  $('#loading').hidden = false;
+  const first = !snapshot;
+  if (first) {
+    $('#updated').textContent = '正在更新';
+    prompt.hidden = true;
+    $('#loading').hidden = false;
+  } else {
+    if (refresh.ariaDisabled === 'true') return;
+    refresh.ariaDisabled = 'true';
+    staleMessage.textContent = '正在重新整理海報資訊…';
+  }
   try {
     const response = await fetch('./data.json', {
       signal: AbortSignal.timeout(15000), credentials: 'omit', redirect: 'error',
+      cache: first ? 'default' : 'no-cache',
     });
     if (!response.ok) throw new Error('讀取失敗');
     const body = await response.text();
     if (body.length > 900 * 1024) throw new Error('資料過大');
-    snapshot = validate(JSON.parse(body));
+    const next = validate(JSON.parse(body));
+    if (!first && next.generatedAt <= snapshot.generatedAt) {
+      staleMessage.textContent = '尚無較新資料，購票前請先向影城確認';
+      return;
+    }
+    snapshot = next;
+    const selected = cinema.value;
+    sources.clear();
+    cinema.replaceChildren(new Option('全部影城', ''));
     for (const s of snapshot.sources) {
       sources.set(s.id, s);
       cinema.append(new Option(s.name, s.id));
     }
-    $('#filters').disabled = $('#status').disabled = false;
+    if (sources.has(selected)) cinema.value = selected;
+    if (first) {
+      $('#filters').disabled = $('#status').disabled = false;
+      setInterval(refreshTime, 60_000);
+      document.addEventListener('visibilitychange', refreshTime);
+    }
+    const fromRefresh = document.activeElement === refresh;
+    staleMessage.textContent = warning;
     refreshTime();
     render();
-    setInterval(refreshTime, 60_000);
-    document.addEventListener('visibilitychange', refreshTime);
+    if (fromRefresh && $('#stale').hidden) $('#count').focus();
   } catch {
-    $('#updated').textContent = '暫無資料';
-    message('暫時讀不到海報資訊', '請確認網路連線，或稍後再試', '重新載入', load);
+    if (first) {
+      $('#updated').textContent = '暫無資料';
+      message('暫時讀不到海報資訊', '請確認網路連線，或稍後再試', '重新載入', load);
+    } else {
+      staleMessage.textContent = '重新整理失敗，仍可查詢上次的資料';
+    }
   } finally {
+    refresh.ariaDisabled = 'false';
     $('#loading').hidden = true;
   }
 }
@@ -456,6 +493,7 @@ for (const button of $('#periods').children) {
     render();
   };
 }
+refresh.onclick = load;
 $('#reset').onclick = reset;
 $('#status').onclick = showSources;
 for (const dialog of document.querySelectorAll('dialog')) {

@@ -37,7 +37,10 @@
     </div>
   </header>
   <main class="wrap">
-    <p id="stale" hidden role="status">資料已超過兩小時未更新，請先向影城確認活動資訊</p>
+    <div id="stale" hidden>
+      <span id="stale-message" role="status">資料已超過兩小時未更新，請先向影城確認活動資訊</span>
+      <button id="refresh">重新整理</button>
+    </div>
     <fieldset id="filters" disabled>
       <legend class="accessible">查詢海報特典</legend>
       <label class="field search">
@@ -63,7 +66,7 @@
       </div>
       <div class="counter">
         <button id="reset" hidden><svg aria-hidden="true"><use href="#cross"/></svg>清除篩選</button>
-        <span id="count" role="status"></span>
+        <span id="count" role="status" tabindex="-1"></span>
       </div>
     </div>
     <noscript>請啟用 JavaScript 以查看和篩選官網公告</noscript>
