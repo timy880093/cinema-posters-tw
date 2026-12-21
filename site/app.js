@@ -123,9 +123,7 @@ function dayLabel(day, full = false) {
 
 function datesLabel(e, full = false) {
   if (e.dates.length) {
-    const days = full ? e.dates : e.dates.slice(0, 4);
-    return days.map(d => dayLabel(d, full)).join('、') +
-      (e.dates.length > days.length ? ' 等 ' + e.dates.length + ' 天' : '');
+    return e.dates.map(d => dayLabel(d, full)).join('、');
   }
   if (!e.start && !e.end) return '活動日期待確認';
   if (!e.start) return dayLabel(e.end, full) + ' 截止，開始日待確認';
@@ -194,13 +192,24 @@ function order(a, b) {
     Number(a.imageKind === 'movie') - Number(b.imageKind === 'movie') || (a.week || 0) - (b.week || 0);
 }
 
-// 只有未篩選的近期首頁挑出前四筆，不合併同片場次或分館
+const groupKey = text => fold(text).replace(/\s+/g, '');
+const title = e => groupKey(e.movie);
+
+function groupBy(entries, key) {
+  const groups = new Map();
+  for (const e of entries) {
+    const name = key(e);
+    if (!groups.has(name)) groups.set(name, []);
+    groups.get(name).push(e);
+  }
+  return [...groups.values()];
+}
+
+// 只有未篩選的近期首頁優先展示威秀、秀泰有圖有日期的電影
 function sortedEvents(words, filtered) {
   const entries = snapshot.events.filter(e => matches(e, words)).sort(order);
   if (filtered) return entries;
-  const candidates = entries.filter(e => (e.dates.length || (e.start && e.end)) &&
-    Object.hasOwn(kinds, e.imageKind) && official(e.image, e.source, true));
-  const title = e => fold(e.movie).replaceAll(' ', '');
+  const candidates = entries.filter(e => (e.dates.length || (e.start && e.end)) && hasPhoto(e));
   let [vieshow, showtimes] = preferred.map(id => candidates.find(e => e.source === id));
   if (vieshow && showtimes && title(vieshow) === title(showtimes)) {
     const other = candidates.filter(e => title(e) !== title(vieshow));
@@ -294,7 +303,7 @@ function montage(e, img) {
   const region = posterRegion(e, img);
   if (!region) return;
   const [, x, y, w, h] = region;
-  const frame = element('div', '', 'crop');
+  const frame = element('span', '', 'crop');
   frame.style.aspectRatio = w + '/' + h;
   frame.classList.toggle('landscape', w > h);
   img.style.width = 100 * img.naturalWidth / w + '%';
@@ -320,15 +329,19 @@ function fallback(box, message) {
   box.replaceChildren(mark, element('span', message));
 }
 
+function hasPhoto(e) {
+  return Object.hasOwn(kinds, e.imageKind) && official(e.image, e.source, true);
+}
+
 function photo(e, mode) {
-  const box = element('div', '', 'art');
-  const kind = Object.hasOwn(kinds, e.imageKind) && kinds[e.imageKind];
-  if (!kind || !official(e.image, e.source, true)) {
+  const box = element(mode === 'card' ? 'span' : 'div', '', 'art');
+  if (!hasPhoto(e)) {
     fallback(box, '暫無圖片');
     return box;
   }
+  const kind = kinds[e.imageKind];
   const img = element('img', '', 'poster');
-  img.alt = e.movie + ' ' + kind;
+  img.alt = mode === 'card' ? '' : e.movie + ' ' + kind;
   img.decoding = 'async';
   img.referrerPolicy = 'no-referrer';
   img.onerror = () => fallback(box, '圖片暫時無法載入');
@@ -379,7 +392,7 @@ function showDetail(e) {
   for (const [label, value] of [
     [e.dates.length ? '指定日期' : '活動日期', datesLabel(e, true)],
     ['適用場次', e.sessions || '請查閱影城公告'],
-    ['適用分店', e.venues.join('、') || '請查閱影城公告'],
+    ...(e.venues.length ? [['適用分店', e.venues.join('、')]] : []),
     ['領取方式', e.description],
   ]) conditions.append(element('dt', label), element('dd', value));
   const state = sourceState(source);
@@ -393,30 +406,83 @@ function showDetail(e) {
   openDialog(detail);
 }
 
-function card(e) {
-  const item = element('article');
-  const ticket = element('div', '', 'ticket');
-  const meta = element('div', '', 'meta');
-  meta.append(element('span', sources.get(e.source).name));
-  if (e.week) meta.append(element('strong', '第 ' + e.week + ' 週'));
-  if (Object.hasOwn(kinds, e.imageKind)) meta.append(element('small', kinds[e.imageKind]));
-  const title = element('h2');
-  const open = element('button', e.movie);
+function thumbnail(e) {
+  const thumb = element('span', '', 'thumb');
+  thumb.append(photo(e, 'card'));
+  if (hasPhoto(e)) thumb.append(element('small', kinds[e.imageKind]));
+  return thumb;
+}
+
+function fact(label, value, className) {
+  const field = element('span', '', className);
+  field.append(element('small', label), element('span', value));
+  return field;
+}
+
+function offer(e) {
+  const name = sources.get(e.source).name;
+  const open = element('button', '', 'offer');
   open.setAttribute('aria-haspopup', 'dialog');
-  open.setAttribute('aria-label', '查看' + e.movie + '，' + sources.get(e.source).name +
-    (e.week ? '第 ' + e.week + ' 週' : '') + '，' + (e.sessions || e.gift));
+  open.append(element('span', '查看' + e.movie + '，' + e.gift + '，', 'accessible'));
   open.dataset.eventId = e.id;
   open.onclick = () => showDetail(e);
-  title.append(open);
-  const facts = element('div', '', 'facts');
-  const calendar = element('p');
-  calendar.append(icon('day'), element('span', datesLabel(e)));
-  const session = element('p');
-  session.append(icon('stub'), element('span', e.sessions || '場次依影城公告'));
-  facts.append(calendar, session);
-  ticket.append(meta, title, element('p', e.gift, 'gift'), facts);
-  item.append(photo(e, 'card'), ticket);
-  return item;
+  const meta = element('span', name, 'meta');
+  if (e.week) meta.append(element('strong', '第 ' + e.week + ' 週'));
+  const venues = e.venues.join('、');
+  if (venues && venues !== name) {
+    meta.append(element('small', e.venues.length > 4 ? '查看 ' + e.venues.length + ' 間分店' : venues));
+  }
+  open.append(thumbnail(e), meta, fact('適用場次', e.sessions || '場次待確認', 'session'),
+    fact('適用日期', datesLabel(e), 'calendar'), fact('領取方式', e.description, 'redemption'), icon('arrow'));
+  return open;
+}
+
+function posterGroup(entries, id) {
+  const group = element('div', '', 'gift');
+  const heading = element('h3', entries[0].gift);
+  heading.id = id;
+  group.setAttribute('role', 'group');
+  group.setAttribute('aria-labelledby', id);
+  group.append(heading, ...entries.map(offer));
+  return group;
+}
+
+function movieRow(entries, index, expanded) {
+  const row = element('article');
+  const summary = element('div', '', 'summary');
+  const heading = element('h2');
+  const toggle = element('button', entries[0].movie);
+  const offers = element('div', '', 'offers');
+  offers.id = 'offers-' + index;
+  const gifts = groupBy([...entries].sort(order), e => groupKey(e.gift));
+  toggle.dataset.movie = title(entries[0]);
+  toggle.setAttribute('aria-controls', offers.id);
+  function setExpanded(show) {
+    if (show && !offers.childElementCount) {
+      if (gifts.length < entries.length) {
+        offers.append(element('p', '同名海報集中列出，圖樣請以各場次公告為準'));
+      }
+      offers.append(...gifts.map((group, i) => posterGroup(group, offers.id + '-' + i)));
+    }
+    offers.hidden = !show;
+    toggle.setAttribute('aria-expanded', String(show));
+  }
+  setExpanded(expanded.has(toggle.dataset.movie));
+  toggle.onclick = () => setExpanded(offers.hidden);
+  heading.append(toggle);
+  const info = element('div', '', 'movie-info');
+  const brands = [...new Set(entries.map(e => sources.get(e.source).name))];
+  const cinemas = element('p');
+  cinemas.id = 'cinemas-' + index;
+  cinemas.append(icon('cinema'), element('span', brands.join('、')));
+  info.append(heading, cinemas);
+  const badge = element('span', gifts.length + ' 項海報', 'expand');
+  badge.id = 'total-' + index;
+  badge.append(icon('arrow'));
+  toggle.setAttribute('aria-describedby', cinemas.id + ' ' + badge.id);
+  summary.append(thumbnail(entries.find(hasPhoto) || entries[0]), info, badge);
+  row.append(summary, offers);
+  return row;
 }
 
 function reset() {
@@ -438,19 +504,22 @@ function render() {
   const words = searchWords(query.value);
   const filtered = !!(query.value || cinema.value || date.value || period !== 'recent');
   const entries = sortedEvents(words, filtered);
+  const movies = groupBy(entries, title);
   $('#reset').hidden = !filtered;
-  $('#count').textContent = '共 ' + entries.length + ' 筆';
+  $('#count').textContent = '共 ' + movies.length + ' 部電影 · ' + entries.length + ' 筆活動';
   $('#date-text').textContent = date.value ? dayLabel(date.value, true) : '選擇日期';
   for (const button of $('#periods').children) {
     button.setAttribute('aria-pressed', String(!date.value && button.dataset.period === period));
   }
-  const focused = document.activeElement?.dataset.eventId;
+  const focused = document.activeElement?.dataset;
   near.disconnect();
   const results = $('#events');
-  results.replaceChildren(...entries.map(card));
-  if (focused) {
-    const index = entries.findIndex(event => event.id === focused);
-    (results.children[index]?.querySelector('button') || $('#count')).focus();
+  const expanded = new Set([...results.querySelectorAll('[aria-expanded="true"]')].map(b => b.dataset.movie));
+  results.replaceChildren(...movies.map((group, index) => movieRow(group, index, expanded)));
+  if (focused?.eventId || focused?.movie) {
+    const key = focused.eventId ? 'eventId' : 'movie';
+    const target = [...results.querySelectorAll('button')].find(b => b.dataset[key] === focused[key]);
+    (target || $('#count')).focus();
   }
   prompt.hidden = true;
   if (entries.length) return;
