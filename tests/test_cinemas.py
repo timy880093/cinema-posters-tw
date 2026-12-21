@@ -119,6 +119,39 @@ class OfficialPages(unittest.TestCase):
         self.assertIn("2D", events[0]["sessions"])
         self.assertEqual(events[0]["imageKind"], "announcement")
 
+    def test_multiple_formats_in_one_week_use_independent_show_dates(self):
+        page = ("<h1>《海風》每週特典</h1>開始日期：2026/12/04 截止日期：2026/12/24 "
+                "活動地點：甲館、乙館 活動辦法：〖第５週〗"
+                "凡購買12/04-12/10之《海風》數位2D場次電影票1張，贈「夜光海報」。"
+                "12/04 開放領取，送完為止。"
+                "凡購買12/04起之《海風》 IMAX版本電影票 1 張，贈「立體海報」。"
+                "12/11(五)開放領取，送完為止。"
+                "〖第６週〗凡購買12/11-12/17之《海風》數位2D電影票1張，贈「角色海報」。"
+                "注意事項：黑白版及特別場不適用")
+        events = vieshow._detail(page, vieshow.DETAIL + "15", "15", TODAY)
+        self.assertEqual(len(events), 3)
+        plain, imax, next_week = events
+        self.assertEqual([e["id"] for e in events], ["vieshow-15-w5", "vieshow-15-w5-imax", "vieshow-15-w6"])
+        self.assertEqual((plain["end"], plain["gift"]), ("2026-12-10", "夜光海報"))
+        self.assertNotIn("IMAX", plain["sessions"])
+        self.assertEqual((imax["week"], imax["start"], imax["end"]), (5, "2026-12-04", None))
+        self.assertEqual(imax["gift"], "立體海報")
+        self.assertIn("IMAX", imax["sessions"])
+        self.assertNotIn("2D", imax["sessions"])
+        self.assertEqual(imax["venues"], [])
+        self.assertIn("12/11", imax["description"])
+        self.assertEqual(next_week["start"], "2026-12-11")
+
+    def test_ticket_eligibility_not_cut_short_by_announcement_header(self):
+        page = ("<h1>《海風 黑白版》特典</h1>開始日期：2026/12/11 截止日期：2026/12/14 "
+                "活動地點：甲館、乙館 活動辦法：凡購買12/11(五)起之《海風 黑白版》"
+                "數位2D場次電影票1張，即可獲得特殊工藝海報。12/11開放領取兌換券。"
+                "(特典兌換期間：2026/12/18-2027/01/17)")
+        event, = vieshow._detail(page, vieshow.DETAIL + "45", "45", TODAY)
+        self.assertEqual((event["start"], event["end"]), ("2026-12-11", None))
+        self.assertIn("2027/01/17", event["description"])
+        self.assertEqual(event["venues"], ["甲館", "乙館"])
+
     def test_vieshow_branch_split_and_failure(self):
         snippet = ('<h1>《南極》INFINITY VISION特別場</h1>'
                    '開始日期：2026/12/25 截止日期：2027/01/01 活動地點：甲、乙、丙 活動辦法：'

@@ -42,6 +42,19 @@ def _index(fetch):
     return ids
 
 
+def _offers(content):
+    sections = WEEK_TITLE.split(content)
+    if len(sections) == 1:
+        yield None, "", content
+        return
+    for label, section in zip(sections[1::2], sections[2::2]):
+        # 同週可能另有 IMAX 贈品，放映區間及可領日期都與數位版不同
+        offers = re.split(r"(?=凡購買\s*\d{1,2}/\d{1,2})", section)
+        for offer in offers:
+            if offer.strip() and "海報" in offer:
+                yield week_number(label), label, offer
+
+
 def _detail(html, url, key, today):
     page = BeautifulSoup(html, "html.parser")
     text = clean(page.get_text(" ", strip=True))
@@ -63,17 +76,23 @@ def _detail(html, url, key, today):
     outer_start, outer_end = None, None
     if outer:
         outer_start, outer_end = (date.fromisoformat(s.replace("/", "-")) for s in outer.groups())
-    sections = WEEK_TITLE.split(content)
-    groups = list(zip(sections[1::2], sections[2::2])) if len(sections) > 1 else [("", content)]
-    occurrences = Counter(week_number(label) for label, _ in groups)
+    groups = list(_offers(content))
+    occurrences = Counter((number, "IMAX" in part) for number, _, part in groups)
     items = []
-    for week, section in groups:
-        number = week_number(week)
+    for number, week, section in groups:
+        imax = "IMAX" in section
         event_id = "vieshow-" + key + (f"-w{number}" if number else "")
+        if number and imax:
+            event_id += "-imax"
         event = announcement(event_id, url, f"{title} {week}", section, outer_start or today, poster, venues)
         if not event:
             continue
-        if occurrences[number] > 1:
+        if number and imax and any("IMAX" not in part for _, _, part in groups):
+            event["venues"] = []
+        if opening := re.search(r"(\d{1,2}/\d{1,2})(?:\([一二三四五六日]\))?\s*開放領取", section):
+            if opening[0] not in event["description"]:
+                event["description"] += f"，{opening[1]} 開放領取"
+        if occurrences[number, imax] > 1:
             version = "|".join(event[field] or "" for field in ("sessions", "gift", "start", "end"))
             event_id += "-" + sha256(version.encode()).hexdigest()[:12]
             event["id"] = event_id
@@ -91,8 +110,12 @@ def _detail(html, url, key, today):
                 event["description"] = f"需先符合會員二刷資格，詳見官網，{event['description']}"
             if event["start"] is None:
                 event["start"] = outer_start.isoformat()
-            if event["end"] is None:
                 event["end"] = outer_end.isoformat()
+            elif event["end"] is None and "二刷" in title:
+                event["end"] = outer_end.isoformat()
+            if pickup := re.search(r"特典兌換期間\s*:?\s*(20\d\d/\d{1,2}/\d{1,2})\s*[-~至]\s*"
+                                    r"(20\d\d/\d{1,2}/\d{1,2})", section):
+                event["description"] += f"，特典兌換期間 {pickup[1]} 至 {pickup[2]}"
         halls = HALLS.findall(section)
         if halls:
             for label, places in halls:
