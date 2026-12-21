@@ -233,8 +233,6 @@ function refreshTime() {
   const count = snapshot.sources.filter(s => sourceState(s) !== '已更新').length;
   $('#sources-label').textContent = count ? count + ' 家影城待更新' : '資料來源';
   $('#status').classList.toggle('delayed', !!count);
-  $('#status').setAttribute('aria-label', '查看資料來源，' + $('#updated').textContent +
-    (count ? '，' + count + ' 家待更新' : ''));
   if (today !== localDay() && !$('dialog[open]')) {
     today = localDay();
     render();

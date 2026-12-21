@@ -126,6 +126,7 @@ dialog::backdrop { background: #091b3ac9; }
 #note, #checked { font-size: .9rem; }
 #checked { margin: 6px 0 18px; color: var(--ink); }
 #photo { width: fit-content; }
+#photo .dialog-content:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
 #photo .art { display: block; width: max-content; }
 #photo .poster { width: auto; height: auto; }
 @media (hover: hover) {

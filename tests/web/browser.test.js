@@ -440,3 +440,31 @@ test('台鋁與光點台北各自只用自家官方圖，純圖清單顯示人�
   await page.locator('#status').click();
   assert.match(await page.locator('#source-list').innerText(), /僅比對圖文清單/);
 });
+
+test('更新按鈕的無障礙名稱包含畫面上的日期及完整影城狀態', async t => {
+  const {page} = await visit(t, {width: 390});
+  const status = page.locator('#status');
+  const label = () => status.evaluate(btn => btn.innerText.trim().replace(/\s+/g, ' '));
+  const check = async () => assert.equal(await page.getByRole('button', {name: await label(), exact: true}).count(), 1);
+  assert.match(await label(), /1 家影城待更新/);
+  await check();
+  await page.clock.fastForward(7260000);
+  assert.match(await label(), /2 家影城待更新/);
+  await check();
+});
+
+test('放大後可按 Tab 進入有名稱的捲動區域並用方向鍵看完整圖片', async t => {
+  const {page} = await visit(t, {width: 390, snapshot: data([{...listing, image: 'https://www.unicornpopcorn.com.tw/wide.jpg'}])});
+  await page.locator('article button').click();
+  await page.locator('#preview button').click();
+  await page.locator('#photo img').evaluate(img => img.decode());
+  const region = page.getByRole('region', {name: '星海 活動宣傳圖'});
+  assert.equal(await region.count(), 1);
+  await page.keyboard.press('Tab');
+  assert.ok(await region.evaluate(el => document.activeElement === el));
+  await region.evaluate(el => { el.scrollLeft = 0; });
+  await page.keyboard.press('ArrowRight');
+  await page.waitForFunction(() => document.querySelector('#photo .dialog-content').scrollLeft > 0);
+  await page.keyboard.press('Escape');
+  assert.ok(await page.locator('#preview button').evaluate(el => document.activeElement === el));
+});

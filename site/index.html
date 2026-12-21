@@ -28,7 +28,7 @@
     <div class="wrap masthead">
       <h1><img src="./ticket.svg" width="56" height="49" alt="">海報場</h1>
       <span class="tagline">台灣影城海報特典</span>
-      <button id="status" aria-haspopup="dialog" disabled>
+      <button id="status" aria-haspopup="dialog" aria-labelledby="updated sources-label" aria-description="查看各影城資料來源及更新時間" disabled>
         <svg aria-hidden="true"><use href="#clock"/></svg>
         <span id="updated">正在更新</span>
         <span id="sources-label">資料來源</span>
@@ -116,7 +116,7 @@
       <span id="photo-caption"></span>
       <button class="close" aria-label="關閉大圖" autofocus><svg aria-hidden="true"><use href="#cross"/></svg></button>
     </div>
-    <div class="dialog-content"></div>
+    <div class="dialog-content" role="region" aria-labelledby="photo-caption" tabindex="0"></div>
   </dialog>
 </body>
 </html>
