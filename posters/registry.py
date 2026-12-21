@@ -1,0 +1,37 @@
+"""唯一允許連線的官網與圖片主機，名稱與入口依 docs/SOURCES.md"""
+
+from dataclasses import dataclass
+from urllib.parse import urlsplit
+
+
+@dataclass(frozen=True)
+class Source:
+    id: str
+    name: str
+    url: str
+    image_hosts: tuple[str, ...] = ()
+    robots_redirect: str | None = None
+
+    @property
+    def host(self) -> str:
+        return urlsplit(self.url).netloc
+
+
+SOURCES = {
+    source.id: source
+    for source in (
+        Source("vieshow", "威秀影城", "https://www.vscinemas.com.tw/event/index.aspx",
+               ("www.unicornpopcorn.com.tw",)),
+        Source("showtimes", "秀泰影城", "https://www.showtimes.com.tw/programs/",
+               ("assets.showtimes.com.tw",)),
+        Source("ambassador", "國賓影城", "https://www.ambassador.com.tw/home/EventList"),
+        Source("sk", "新光影城", "https://www.skcinemas.com/News/News",
+               ("skcit.skcinemas.com",)),
+        Source("miramar", "美麗華影城", "https://www.miramarcinemas.tw/News?Category=2"),
+        Source("miranew", "美麗新影城", "https://www.miranewcinemas.com/News/Index?type=1"),
+        Source("in89", "in89 豪華影城", "https://www.in89cinemax.com/",
+               ("img.in89cinemax.com",), "https://www.in89.com.tw/index.aspx"),
+        Source("venice", "威尼斯影城", "https://www.venice-cinemas.com.tw/news.php?PID=2"),
+        Source("spot", "光點華山電影館", "https://www.spot-hs.org.tw/news/events.html"),
+    )
+}
