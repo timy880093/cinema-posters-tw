@@ -194,18 +194,31 @@ def _bulletins(board, years, images):
     return events
 
 
-def _with_times(events, films, images):
+def _with_times(events, films, images, today):
+    confirmed = defaultdict(set)
     for movie, slots in films.items():
         for day, hour in sorted(set(slots)):
             options = [e for e in events if _name(e["movie"]) == _name(movie)
                        and (day in e["dates"] if e["dates"] else e["start"] and e["end"]
                             and e["start"] <= day <= e["end"])]
             if len(options) == 1:
+                confirmed[options[0]["id"]].add(day)
                 options[0]["sessions"] += f"，{day[5:].replace('-', '/')} {hour}"
             elif not options:
                 span = dict(start=day, end=day, dates=[])
                 events.append(_event(movie, "海報場", "依場次表標示，票種與領取條件請向館方確認",
                                      f"海報場 {day} {hour}", TIMES, span, art=images.get(_name(movie))))
+
+    for event in events:
+        if not event["dates"]:
+            continue
+        missing = [day[5:].replace("-", "/") for day in event["dates"]
+                   if day >= today.isoformat() and day not in confirmed[event["id"]]]
+        if missing:
+            # 館慶頁會先列日期，海報場時刻表逐週公布
+            already_listed = event["url"] == SOURCE.url and not confirmed[event["id"]]
+            label = "" if already_listed else "、".join(missing) + " "
+            event["sessions"] += f"，{label}時間待確認"
 
 
 def collect(fetch, today):
@@ -247,7 +260,7 @@ def collect(fetch, today):
             complete = False
     try:
         films = _screenings(BeautifulSoup(fetch(TIMES), "html.parser"))
-        _with_times(events, films, images)
     except (ValueError, RuntimeError):
-        complete = False
+        films, complete = {}, False
+    _with_times(events, films, images, today)
     return result(events, complete)

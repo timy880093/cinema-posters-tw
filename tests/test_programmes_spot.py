@@ -65,6 +65,18 @@ class SpotTest(unittest.TestCase):
         self.assertEqual(c["imageKind"], "movie")
         self.assertEqual(c["start"], c["end"])
 
+    def test_pending_times_are_limited_to_dates_without_a_listed_poster_screening(self):
+        events, _ = self.collect()
+        partial = next(e for e in events if e["movie"] == "甲片")
+        self.assertIn("12/25 18:50，12/21、12/27 時間待確認", partial["sessions"])
+        full = SCREENINGS + SCREENINGS.replace("20261225", "20261221") + SCREENINGS.replace(
+            "20261225", "20261227")
+        events, _ = self.collect(schedule=full)
+        announced = next(e for e in events if e["movie"] == "甲片")
+        self.assertEqual(announced["id"], partial["id"])
+        self.assertNotIn("待確認", announced["sessions"])
+        self.assertIn("12/27 18:50", announced["sessions"])
+
     def test_packages_and_weeks_do_not_guess_dates(self):
         events, complete = self.collect(SPECIAL, schedule='<table id="20261221"></table>')
         self.assertTrue(complete)
