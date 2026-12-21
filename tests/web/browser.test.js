@@ -96,6 +96,83 @@ async function offerIds(page) {
   return page.locator('article .offer').evaluateAll(nodes => nodes.map(n => n.dataset.eventId));
 }
 
+test('預設封面牆，切換清單保留查詢與展開狀態，兩種摘要都不列影城', async t => {
+  const {page, requests} = await visit(t, {width: 390});
+  const wall = page.getByRole('button', {name: '封面牆', exact: true});
+  const list = page.getByRole('button', {name: '清單', exact: true});
+  const movie = page.getByRole('button', {name: '星海', exact: true});
+  const search = page.getByRole('searchbox');
+  const cinema = page.getByLabel('影城', {exact: true});
+  const day = page.getByLabel('活動日期');
+  assert.equal(await wall.getAttribute('aria-pressed'), 'true');
+  await search.fill('星海');
+  await cinema.selectOption('vieshow');
+  await day.fill(listing.start);
+  await movie.click();
+  for (const mode of [list, wall]) {
+    await mode.click();
+    assert.equal(await mode.getAttribute('aria-pressed'), 'true');
+    assert.equal(await search.inputValue(), '星海');
+    assert.equal(await cinema.inputValue(), 'vieshow');
+    assert.equal(await day.inputValue(), listing.start);
+    assert.equal(await movie.getAttribute('aria-expanded'), 'true');
+    assert.match(await page.locator('.offer').innerText(), /威秀影城.*台北甲館/s);
+    assert.doesNotMatch(await page.locator('.summary').textContent(), /威秀|影城|甲館/);
+    const description = await movie.evaluate(button => button.getAttribute('aria-describedby')
+      .split(/\s+/).map(id => document.getElementById(id).textContent).join(' ').trim());
+    assert.equal(description, '1 項海報');
+  }
+  assert.equal(requests.filter(url => url.endsWith('data.json')).length, 1);
+  await list.click();
+  await movie.click();
+  assert.doesNotMatch(await page.locator('article').innerText(), /威秀|影城|甲館/);
+  await page.reload();
+  assert.equal(await wall.getAttribute('aria-pressed'), 'true');
+});
+
+test('封面牆每次只開一部，調整寬度後仍在同排下方全寬展開', async t => {
+  const items = Array.from({length: 16}, (_, i) => ({...listing, id: 'vieshow-' + i, movie: '星海 ' + i}));
+  const {page} = await visit(t, {snapshot: data(items), width: 390});
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  const movies = page.locator('.summary button');
+  const first = movies.first();
+  const before = (await first.boundingBox()).y;
+  await first.press('Enter');
+  await page.keyboard.press('Tab');
+  const close = page.getByRole('button', {name: /^收合.*的海報清單$/});
+  assert.ok(await close.evaluate(button => button === document.activeElement));
+  await close.click();
+  assert.ok(await first.evaluate(button => button === document.activeElement));
+  assert.ok(Math.abs((await first.boundingBox()).y - before) < 1);
+  await first.click();
+  await movies.nth(1).click();
+  assert.equal(await first.getAttribute('aria-expanded'), 'false');
+  await movies.nth(4).click();
+  assert.equal(await page.locator('.offers:visible').count(), 1);
+  assert.equal(await movies.nth(4).getAttribute('aria-expanded'), 'true');
+  assert.equal(await page.locator('.offers:visible').evaluate(el => el.getAnimations().length), 0);
+  for (const [width, columns] of [[320, 3], [768, 5], [1440, 7]]) {
+    await page.setViewportSize({width, height: 800});
+    const cards = await page.locator('.summary').evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect()));
+    const panel = await page.locator('.offers:visible').boundingBox();
+    const grid = await page.locator('#events').boundingBox();
+    assert.equal(cards.filter(c => c.y === cards[0].y).length, columns);
+    const next = columns * Math.ceil(5 / columns);
+    assert.ok(cards[next - 1].bottom <= panel.y && panel.y + panel.height <= cards[next].top, String(width));
+    assert.ok(Math.abs(panel.x - grid.x) < 1 && Math.abs(panel.width - grid.width) < 1);
+  }
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('.offers:visible').count(), 0);
+  assert.ok(await movies.nth(4).evaluate(button => button === document.activeElement));
+  await page.getByRole('button', {name: '清單', exact: true}).click();
+  await movies.nth(1).click();
+  await first.click();
+  assert.equal(await page.locator('.offers:visible').count(), 2);
+  await page.getByRole('button', {name: '封面牆', exact: true}).click();
+  assert.equal(await page.locator('.offers:visible').count(), 1);
+  assert.equal(await first.getAttribute('aria-expanded'), 'true');
+});
+
 test('同片只列一次，點片名展開海報，鍵盤收回，不混入其他版本', async t => {
   const {page} = await visit(t, {snapshot: data([
     {...listing, movie: '星海 -𝟬.𝟬'},
@@ -136,6 +213,7 @@ test('本機多條件搜尋不跨館配對，僅命中明載日期及完整有�
   const search = page.getByRole('searchbox');
   const day = page.getByLabel('活動日期');
   await count(4);
+  await page.getByRole('button', {name: '清單', exact: true}).click();
   await expand(page);
   assert.match(await page.locator('#events').innerText(), /截止日待確認/);
   assert.match(await page.locator('#events').innerText(), /活動日期待確認/);
@@ -338,7 +416,7 @@ test('配色預設跟隨系統，手動切換保留查詢、展開狀態及下�
   assert.equal(await scheme(), 'light');
   await page.getByRole('searchbox').fill('星海');
   await expand(page);
-  const paper = () => page.locator('article').evaluate(el => getComputedStyle(el).backgroundColor);
+  const paper = () => page.locator('.offers').evaluate(el => getComputedStyle(el).backgroundColor);
   const light = await paper();
   await page.emulateMedia({colorScheme: 'dark'});
   await page.getByRole('button', {name: '切換至淺色模式'}).waitFor();
@@ -502,8 +580,8 @@ test('電影列只讀主視覺，跨館篩選不換圖，展開才載入贈品�
   await cover.evaluate(img => img.decode());
   assert.equal(await cover.getAttribute('src'), film.image);
   await page.locator('#cinema-filter').selectOption('vieshow');
-  assert.match(await movie.innerText(), /威秀影城.*2 項海報/s);
-  assert.doesNotMatch(await movie.innerText(), /光點華山|限量 A3 海報|夜景海報/);
+  assert.match(await movie.innerText(), /2 項海報/);
+  assert.doesNotMatch(await movie.innerText(), /威秀|光點華山|限量 A3 海報|夜景海報/);
   await cover.evaluate(img => img.decode());
   assert.equal(await cover.getAttribute('src'), film.image);
   assert.ok(!requests.includes(listing.image) && !requests.includes(second.image));
@@ -559,12 +637,13 @@ test('手機點海報項數即可展開，長片名與場次不截字，適用�
     venues: ['信義', '南港', '台中', '台南', '高雄'],
   }])});
   const count = page.getByText('1 項海報', {exact: true});
+  await count.scrollIntoViewIfNeeded();
   const box = await count.boundingBox();
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   const offer = page.getByRole('button', {name: /查看星海/});
   assert.ok(await offer.isVisible());
   assert.match(await offer.innerText(), /查看 5 間分店.*12\/22、12\/24、12\/25、12\/28、12\/31/s);
-  assert.ok(await page.locator('article').evaluate(node => [node, ...node.querySelectorAll('button')].every(el =>
+  assert.ok(await page.locator('article :is(h2, button)').evaluateAll(nodes => nodes.every(el =>
     el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)));
   await offer.click();
   assert.match(await page.locator('#conditions').innerText(), /信義、南港、台中、台南、高雄/);
@@ -648,6 +727,7 @@ test('未篩選先看威秀與秀泰有日期和電影主視覺的不同電影�
   const snapshot = data(items.map(e => ({...e, imageKind: 'movie'})));
   snapshot.sources.push({...showtimes, count: 3});
   const {page} = await visit(t, {snapshot});
+  await page.getByRole('button', {name: '清單', exact: true}).click();
   const ids = () => offerIds(page);
   assert.deepEqual(await ids(), ['vieshow-a', 'showtimes-a', 'showtimes-b', 'showtimes-c',
     'spot-c', 'vieshow-unsafe', 'vieshow-empty']);
@@ -696,12 +776,28 @@ test('首頁每部電影只列一次，同片換週及分館仍可查到全部�
   const {page} = await visit(t, {snapshot: data(items)});
   const labels = await page.locator('article h2').allTextContents();
   assert.deepEqual(labels, ['星海', '月影', '銀河', '曙光']);
+  await page.getByRole('button', {name: '清單', exact: true}).click();
   assert.equal((await offerIds(page)).length, items.length);
   await page.getByRole('searchbox').fill('星海');
   assert.equal(await page.locator('article').count(), 1);
   assert.deepEqual(await offerIds(page), ['vieshow-m0', 'vieshow-m1', 'vieshow-m2']);
   await page.getByRole('searchbox').fill('星海 分館 2');
   assert.match(await page.locator('article').innerText(), /第 3 週/);
+});
+
+test('封面牆跨午夜重排後仍可用鍵盤收合原本的電影', async t => {
+  const {page} = await visit(t);
+  const movie = page.getByRole('button', {name: '八又二分之一', exact: true});
+  await movie.press('Enter');
+  await page.keyboard.press('Tab');
+  const close = page.getByRole('button', {name: '收合八又二分之一的海報清單'});
+  assert.ok(await close.evaluate(el => el === document.activeElement));
+  await page.clock.fastForward(60_000);
+  await page.getByText('共 4 部電影 · 4 筆活動').waitFor();
+  assert.ok(await close.evaluate(el => el === document.activeElement));
+  await page.keyboard.press('Enter');
+  assert.equal(await movie.getAttribute('aria-expanded'), 'false');
+  assert.ok(await movie.evaluate(el => el === document.activeElement));
 });
 
 for (const remaining of [true, false]) {

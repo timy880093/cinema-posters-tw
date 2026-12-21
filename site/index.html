@@ -88,6 +88,16 @@
       <div class="counter">
         <button id="reset" hidden><svg aria-hidden="true"><use href="#cross"/></svg>清除篩選</button>
         <span id="count" role="status" tabindex="-1"></span>
+        <div class="switcher" role="group" aria-label="電影顯示方式">
+          <button id="as-wall" aria-label="封面牆" title="封面牆" aria-pressed="true" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+            <span>封面牆</span>
+          </button>
+          <button id="as-list" aria-label="清單" title="清單" aria-pressed="false" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h2m4 0h12M3 12h2m4 0h12M3 19h2m4 0h12"/></svg>
+            <span>清單</span>
+          </button>
+        </div>
       </div>
     </div>
     <noscript>請啟用 JavaScript 以查看和篩選官網公告</noscript>
@@ -97,7 +107,7 @@
       <p></p>
       <button class="primary"></button>
     </div>
-    <section id="events" aria-label="電影清單"></section>
+    <section id="events" class="wall" aria-label="電影清單"></section>
   </main>
   <footer class="wrap">
     <span>日期與時間以台灣為準，特典數量及領取方式依影城公告</span>

@@ -73,6 +73,8 @@ const refresh = $('#refresh');
 const staleMessage = $('#stale-message');
 const warning = staleMessage.textContent;
 const prompt = $('#prompt');
+const results = $('#events');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const sources = new Map();
 let snapshot;
 let posters;
@@ -561,6 +563,63 @@ function posterGroup(entries, id) {
   return group;
 }
 
+// 封面牆只開一部，同排換片沿用最初的瀏覽位置
+let returnTop;
+function collapse(toggle) {
+  toggle.setAttribute('aria-expanded', 'false');
+  toggle.closest('.summary').nextElementSibling.hidden = true;
+}
+
+function closeWall(toggle) {
+  const summary = toggle.closest('.summary');
+  collapse(toggle);
+  toggle.focus({preventScroll: true});
+  const top = Math.min(returnTop ?? 12, innerHeight - 80);
+  window.scrollBy({top: summary.getBoundingClientRect().top - top, behavior: 'instant'});
+  returnTop = undefined;
+  if (reducedMotion.matches) return;
+  const bottom = summary.getBoundingClientRect().bottom;
+  for (const card of results.querySelectorAll('.summary')) {
+    const y = card.getBoundingClientRect().top;
+    if (y >= innerHeight) break;
+    if (y >= bottom) card.animate([{opacity: .3, transform: 'translateY(14px)'}, {opacity: 1, transform: 'none'}],
+      {duration: 145, easing: 'ease-out'});
+  }
+}
+
+function openWall(summary, offers) {
+  const previous = results.querySelector('[aria-expanded="true"]');
+  const top = summary.getBoundingClientRect().top;
+  if (!previous || previous.closest('.summary').getBoundingClientRect().top !== top) {
+    returnTop = Math.max(0, top);
+  }
+  if (previous) collapse(previous);
+  offers.hidden = false;
+  // 上一部收合後，讓剛點的電影留在原處，再視需要露出第一筆特典
+  const rect = summary.getBoundingClientRect();
+  const reveal = Math.min(Math.max(0, top - 8), Math.max(0, rect.height + top - innerHeight * .45));
+  if (previous) window.scrollBy({top: rect.top - top, behavior: 'instant'});
+  if (reveal > 0) window.scrollBy({top: reveal, behavior: reducedMotion.matches ? 'instant' : 'smooth'});
+  if (!reducedMotion.matches) {
+    offers.animate([{opacity: .2, transform: 'translateY(-8px)'}, {opacity: 1, transform: 'none'}],
+      {duration: 185, easing: 'cubic-bezier(.2,.75,.25,1)'});
+  }
+}
+
+function sheetHeader(toggle, count) {
+  const bar = element('div', '', 'sheet-head');
+  const label = element('div');
+  label.append(element('strong', toggle.textContent), element('span', count + ' 項海報特典'));
+  const close = element('button', '收合');
+  close.dataset.movie = toggle.dataset.movie;
+  close.dataset.variant = 'close';
+  close.setAttribute('aria-label', '收合' + toggle.textContent + '的海報清單');
+  close.append(icon('arrow'));
+  close.onclick = () => closeWall(toggle);
+  bar.append(label, close);
+  return bar;
+}
+
 function movieRow(entries, index, expanded) {
   const row = element('article');
   const summary = element('div', '', 'summary');
@@ -571,30 +630,31 @@ function movieRow(entries, index, expanded) {
   const gifts = groupBy([...entries].sort(order), e => e.key);
   toggle.dataset.movie = title(entries[0]);
   toggle.setAttribute('aria-controls', offers.id);
-  function setExpanded(show) {
-    if (show && !offers.childElementCount) {
-      if (entries.some(e => e.unnamed)) {
-        offers.append(element('p', '部分海報款名待確認，分開列出各筆公告'));
-      }
-      offers.append(...gifts.map((group, i) => posterGroup(group, offers.id + '-' + i)));
+  function fillOffers() {
+    if (offers.childElementCount) return;
+    offers.append(sheetHeader(toggle, gifts.length));
+    if (entries.some(e => e.unnamed)) {
+      offers.append(element('p', '部分海報款名待確認，分開列出各筆公告'));
     }
-    offers.hidden = !show;
-    toggle.setAttribute('aria-expanded', String(show));
+    offers.append(...gifts.map((group, i) => posterGroup(group, offers.id + '-' + i)));
   }
-  setExpanded(expanded.has(toggle.dataset.movie));
-  toggle.onclick = () => setExpanded(offers.hidden);
+  offers.hidden = !expanded.has(toggle.dataset.movie);
+  toggle.setAttribute('aria-expanded', String(!offers.hidden));
+  if (!offers.hidden) fillOffers();
+  toggle.onclick = () => {
+    const wall = results.classList.contains('wall');
+    if (!offers.hidden) return wall ? closeWall(toggle) : collapse(toggle);
+    fillOffers();
+    if (wall) openWall(summary, offers);
+    else offers.hidden = false;
+    toggle.setAttribute('aria-expanded', 'true');
+  };
   heading.append(toggle);
-  const info = element('div', '', 'movie-info');
-  const brands = [...new Set(entries.map(e => sources.get(e.source).name))];
-  const cinemas = element('p');
-  cinemas.id = 'cinemas-' + index;
-  cinemas.append(icon('cinema'), element('span', brands.join('、')));
-  info.append(heading, cinemas);
   const badge = element('span', gifts.length + ' 項海報', 'expand');
   badge.id = 'total-' + index;
   badge.append(icon('arrow'));
-  toggle.setAttribute('aria-describedby', cinemas.id + ' ' + badge.id);
-  summary.append(thumbnail({art: entries[0].cover}, 'card'), info, badge);
+  toggle.setAttribute('aria-describedby', badge.id);
+  summary.append(thumbnail({art: entries[0].cover}, 'card'), heading, badge);
   row.append(summary, offers);
   return row;
 }
@@ -627,7 +687,6 @@ function render() {
   }
   const focused = document.activeElement?.dataset;
   near.disconnect();
-  const results = $('#events');
   const expanded = new Set([...results.querySelectorAll('[aria-expanded="true"]')].map(b => b.dataset.movie));
   results.replaceChildren(...movies.map((group, index) => movieRow(group, index, expanded)));
   if (focused?.eventId || focused?.movie) {
@@ -685,7 +744,7 @@ async function load() {
     if (sources.has(selected)) cinema.value = selected;
     if (first) {
       $('#filters').disabled = $('#status').disabled = false;
-      for (const button of $('#periods').children) button.disabled = false;
+      for (const button of document.querySelectorAll('#periods button, .switcher button')) button.disabled = false;
       setInterval(refreshTime, 60_000);
       document.addEventListener('visibilitychange', refreshTime);
     }
@@ -708,6 +767,25 @@ async function load() {
 }
 
 query.oninput = cinema.onchange = render;
+for (const button of document.querySelectorAll('.switcher button')) {
+  button.onclick = () => {
+    if (button.getAttribute('aria-pressed') === 'true') return;
+    const wall = button.id === 'as-wall';
+    $('#as-wall').setAttribute('aria-pressed', String(wall));
+    $('#as-list').setAttribute('aria-pressed', String(!wall));
+    if (wall) {
+      const open = results.querySelectorAll('[aria-expanded="true"]');
+      for (const extra of [...open].slice(1)) collapse(extra);
+    }
+    returnTop = undefined;
+    results.classList.toggle('wall', wall);
+  };
+}
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || $('dialog[open]') || event.target.matches('input, select')) return;
+  const open = $('.wall [aria-expanded="true"]');
+  if (open) closeWall(open);
+});
 date.onchange = () => {
   period = 'recent';
   render();
