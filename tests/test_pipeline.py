@@ -150,6 +150,23 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual({row["id"] for row in result["events"]},
                          {"spot-keep", "spot-just", "spot-later"})
 
+    def test_cli_distinguishes_reused_automatic_data_from_this_round(self):
+        with tempfile.TemporaryDirectory() as directory, patch(
+                "posters.__main__.read_verified", return_value=([verified()], set())):
+            previous = Path(directory) / "previous.json"
+            output = Path(directory) / "data.json"
+            previous.write_text(json.dumps(self.run_round()))
+            self.now.return_value = LATER
+            self.answers = {"spot": ([activity("spot-next")], False), "sk": ([], True)}
+            args = ["--previous", str(previous), "--output", str(output)]
+            with redirect_stdout(StringIO()) as report, redirect_stderr(StringIO()):
+                self.assertEqual(main(args), 0)
+                self.assertIn("spot partial 本輪自動 1 筆，沿用自動 1 筆，人工 1 筆", report.getvalue())
+            self.answers.pop("spot")
+            with redirect_stdout(StringIO()) as report, redirect_stderr(StringIO()):
+                self.assertEqual(main(args), 0)
+                self.assertIn("spot error 本輪自動 0 筆，沿用自動 1 筆，人工 1 筆", report.getvalue())
+
     def test_validator_is_offline_and_needs_no_site_packages(self):
         self.now.return_value = "2020-01-01T00:00:00Z"
         with tempfile.TemporaryDirectory() as directory:
