@@ -1,0 +1,42 @@
+[
+  {
+    "id": "in89-film-2279-chiayi",
+    "source": "in89",
+    "movie": "神隱少女 25 週年",
+    "week": 3,
+    "start": "2026-12-12",
+    "end": "2026-12-12",
+    "dates": [],
+    "sessions": "第三週特別場，場次依官網公告",
+    "url": "https://www.in89cinemax.com/film_detail.aspx?TheaterId=16&movie_id=2279",
+    "image": null,
+    "imageKind": null,
+    "checkedAt": "2026-12-21T14:27:45Z",
+    "origin": "verified",
+    "venues": [
+      "嘉義影食匯 in89 豪華影城"
+    ],
+    "gift": "不要吃太多工藝款海報 1 張",
+    "description": "嘉義店單人套票 479 元，另含第三週特典，12/9 開放官網預售，每人每場限購 4 張，入場發放並限當日領取"
+  },
+  {
+    "id": "in89-film-2279-talee",
+    "source": "in89",
+    "movie": "神隱少女 25 週年",
+    "week": 3,
+    "start": "2026-12-12",
+    "end": "2026-12-13",
+    "dates": [],
+    "sessions": "第三週特別場，場次依官網公告",
+    "url": "https://www.in89cinemax.com/film_detail.aspx?TheaterId=16&movie_id=2279",
+    "image": null,
+    "imageKind": null,
+    "checkedAt": "2026-12-21T14:27:45Z",
+    "origin": "verified",
+    "venues": [
+      "高雄大立 in89 豪華影城"
+    ],
+    "gift": "特別場限定海報 1 張",
+    "description": "高雄大立店單人套票 469 元，另含第三週特典，12/10 開放官網預售，每人每場限購 4 張，入場發放並限當日領取"
+  }
+]

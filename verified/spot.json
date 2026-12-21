@@ -1,0 +1,42 @@
+[
+  {
+    "id": "spot-poster-20261237",
+    "source": "spot",
+    "week": null,
+    "venues": [
+      "光點華山電影館"
+    ],
+    "dates": [],
+    "url": "https://www.spot-hs.org.tw/news/events.html",
+    "imageKind": "announcement",
+    "checkedAt": "2026-12-21T14:30:21Z",
+    "origin": "verified",
+    "movie": "跑趴男孩",
+    "gift": "聖誕場限定海報 1 張",
+    "start": "2026-12-25",
+    "end": "2026-12-25",
+    "sessions": "聖誕搶先趴 21:30",
+    "description": "活動票價 350 元，12/23 15:30 開賣，憑活動電影票於觀影當日兌換海報及雷射手環各 1 份",
+    "image": "https://www.spot-hs.org.tw/news/images/202612/events20261237.jpg"
+  },
+  {
+    "id": "spot-poster-20261234",
+    "source": "spot",
+    "week": null,
+    "venues": [
+      "光點華山電影館"
+    ],
+    "dates": [],
+    "url": "https://www.spot-hs.org.tw/news/events.html",
+    "imageKind": "announcement",
+    "checkedAt": "2026-12-21T14:30:21Z",
+    "origin": "verified",
+    "movie": "即使媽媽已經不在了",
+    "gift": "A3 原文紀念海報 1 張",
+    "start": null,
+    "end": null,
+    "sessions": "1/2 搶先場，公告圖未列年份",
+    "description": "票價 350 元，每人限購 4 張，購票觀賞指定場次每票贈 1 份，另附日本進口電影筆記本",
+    "image": "https://www.spot-hs.org.tw/news/images/202612/events20261234.jpg"
+  }
+]
