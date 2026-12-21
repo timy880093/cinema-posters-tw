@@ -2,6 +2,24 @@
 
 以下時間皆為台灣時間，結果限所列版本及觀察當下。請從[網站](https://timy880093.github.io/cinema-posters-tw/)右上角查看目前各影城的更新結果
 
+## 每小時資料更新的實站驗收
+
+主線 `29ad055` 保留每小時第 17 分的 GitHub 原生排程，另以等待環境檢查漏更。兩者都使用公開庫的標準 Linux 執行器。等待工作和正式發布使用不同的並行群組，實際完成時間受平台排隊與官網速度影響
+
+- [發布與權限調整](https://github.com/timy880093/cinema-posters-tw/pull/20)合併前通過 [175 項 Python、29 項瀏覽器測試](https://github.com/timy880093/cinema-posters-tw/actions/runs/50850100509)。以未帶登入憑證的公開副本跟進主線，重跑同組測試及 `actionlint` 通過
+- [主線發布](https://github.com/timy880093/cinema-posters-tw/actions/runs/50850287611)於 12/22 00:49:25 產生[109 筆資料](https://github.com/timy880093/cinema-posters-tw/blob/1e7b737933e515c47ca74a99b43f10e22b712162/data.json)。[同小時人工觸發](https://github.com/timy880093/cinema-posters-tw/actions/runs/50850724183)以 `only_if_due=true` 進入正式發布群組，取得且驗證前版後，略過擷取、上傳、寫入與部署，確認資料提交仍為 `1e7b737`
+- [三輪計時演練](https://github.com/timy880093/cinema-posters-tw/actions/runs/50850317561)逐輪確認環境計時。以下用前置工作的完成時間與後續工作的開始時間計算間隔，含前後的排隊時間。三輪各自進入演練派送階段，真正的 `dispatch` 全部略過
+
+| 輪次 | 前置完成 | 平台開始計時 | 取得執行器 | 間隔 |
+| --- | --- | --- | --- | --- |
+| 1 | 00:49:07 | 00:49:08 | 00:50:13 | 66 秒 |
+| 2 | 00:50:42 | 00:50:43 | 00:52:06 | 84 秒 |
+| 3 | 00:52:48 | 00:52:49 | 00:53:55 | 67 秒 |
+
+[中斷演練](https://github.com/timy880093/cinema-posters-tw/actions/runs/50850437481)整體預期為失敗，第二輪依設計拋出「演練第二輪中斷」。三輪前置完成至取得執行器分別為 66、67、67 秒，第二輪於 00:57:02 失敗，第三輪於 00:57:14 重新計時，00:58:20 獲派執行器且演練派送成功。實際派送全部略過，兩次演練都沒有建立額外網站部署，資料提交仍是 `1e7b737`
+
+完成演練後核對 `refresh-delay` 計時 60 分鐘，唯一可用分支為 `main`，管理者不能略過等待。每批固定 24 輪，後續批次仍需 GitHub 建立排程工作，若平台持續延遲，須依[維運說明](OPERATIONS.md#每小時發布檢查)查核與復原
+
 ## 14 家影城正式上線
 
 [名單升級部署](https://github.com/timy880093/cinema-posters-tw/actions/runs/50839390600)在 12/21 23:55:01 寫出[109 筆正式資料](https://github.com/timy880093/cinema-posters-tw/blob/60a75a2f9fa29587555ca465dc431a8da81c23c3/data.json)，23:56:03 核對線上資料成功，這一輪由合併主線觸發

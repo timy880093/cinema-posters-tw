@@ -61,3 +61,5 @@
 | [#16](https://github.com/timy880093/cinema-posters-tw/pull/16) | `fe48318` | `5edd2c2` | 補充計畫審查加入舊分頁、重送、復原，獨立重播名單升級與跨館連結阻擋 | [138 項 Python、26 項瀏覽器](https://github.com/timy880093/cinema-posters-tw/actions/runs/50836759867) |
 | [#17](https://github.com/timy880093/cinema-posters-tw/pull/17) | `9b46c98` | `99ee87a` | 獨立複核名單升級與跨公告失敗，重播六項中斷、保留與恢復 | [160 項 Python、26 項瀏覽器](https://github.com/timy880093/cinema-posters-tw/actions/runs/50838432444) |
 | [#18](https://github.com/timy880093/cinema-posters-tw/pull/18) | `fdf0d84` | `635c5a0` | 獨立重現首次繪製後位移，核對讀取、空資料、失敗、鍵盤與停用 JavaScript | [160 項 Python、29 項瀏覽器](https://github.com/timy880093/cinema-posters-tw/actions/runs/50840676716) |
+| [#19](https://github.com/timy880093/cinema-posters-tw/pull/19) | `b8e8534` | `359b86d` | 兩位獨立審查代理檢查備援時序，補齊單輪失敗、列間隔離及新舊主線處理 | [160 項 Python、29 項瀏覽器](https://github.com/timy880093/cinema-posters-tw/actions/runs/50848752286) |
+| [#20](https://github.com/timy880093/cinema-posters-tw/pull/20) | `2ad6d1c` | `29ad055` | 分別複核發布群組內重查及計時、唯讀查核、獨立派送，確認自動略過和手動復原 | [175 項 Python、29 項瀏覽器](https://github.com/timy880093/cinema-posters-tw/actions/runs/50850100509) |
