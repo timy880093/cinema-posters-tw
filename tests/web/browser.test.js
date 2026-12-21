@@ -351,3 +351,29 @@ test('重複點擊只送一次更新請求，較舊的快照不能覆蓋現有�
   assert.match(await page.locator('#events').innerText(), /限量 A3 海報/);
   assert.equal(requests.filter(url => url === base + 'data.json').length, 2);
 });
+
+test('台鋁與光點台北各自只用自家官方圖，純圖清單顯示人工核對界線', async t => {
+  const items = [
+    {id: 'mld', name: 'MLD 台鋁影城', url: 'https://mldcinema.com.tw/topicList.php'},
+    {id: 'taipei', name: '光點台北', url: 'https://www.spot.org.tw/news_events/news.html'},
+  ];
+  const snapshot = {
+    version: 1, generatedAt: now,
+    sources: items.map(item => ({...item, lastSuccessAt: now, status: 'ok', count: 1})),
+    events: items.map(item => ({
+      ...listing, id: item.id + '-example', movie: item.name + '電影', source: item.id,
+      url: item.url, image: new URL('/example.jpg', item.url).href,
+      origin: item.id === 'taipei' ? 'verified' : 'automatic',
+    })),
+  };
+  const {page} = await visit(t, {snapshot});
+  for (const source of items) {
+    await page.locator('#cinema-filter').selectOption(source.id);
+    await page.locator('#events h2 button').click();
+    assert.equal(await page.locator('#official').getAttribute('href'), source.url);
+    assert.equal(await page.locator('#preview img').getAttribute('src'), new URL('/example.jpg', source.url).href);
+    await page.keyboard.press('Escape');
+  }
+  await page.locator('#status').click();
+  assert.match(await page.locator('#source-list').innerText(), /僅比對圖文清單/);
+});
