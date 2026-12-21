@@ -59,7 +59,7 @@ async function visit(t, options = {}) {
     assert.deepEqual(errors, []);
   });
   await page.clock.install({time: new Date(now)});
-  await page.route('**/*', route => {
+  await page.route('**/*', async route => {
     const request = route.request();
     const url = request.url();
     requests.push(url);
@@ -70,6 +70,7 @@ async function visit(t, options = {}) {
       return route.fulfill({json: options.snapshot || data()});
     }
     const asset = url.slice(base.length);
+    if (asset === 'ticket.svg' && options.beforeTicket) await options.beforeTicket(page);
     if (url.startsWith(base) && ['index.html', 'ticket.svg', 'styles.css', 'app.js'].includes(asset)) {
       return route.fulfill({path: fileURLToPath(new URL(asset, site))});
     }
@@ -304,6 +305,17 @@ for (const width of [320, 390, 1440]) {
     assert.deepEqual(shifts, []);
   });
 }
+
+test('手機缺圖時，票根圖示載入前後的提示文字位置固定', async t => {
+  let top;
+  const {page} = await visit(t, {width: 320, snapshot: data([events[4]]), beforeTicket: async tab => {
+    const hint = tab.getByText('暫無圖片', {exact: true});
+    await hint.waitFor();
+    top ??= (await hint.boundingBox()).y;
+  }});
+  await page.locator('article img').evaluate(img => img.decode());
+  assert.equal((await page.getByText('暫無圖片', {exact: true}).boundingBox()).y, top);
+});
 
 test('空資料仍可從原始公告核對，首次網路失敗可重試', async t => {
   const {page} = await visit(t, {snapshot: data([]), failOnce: true});

@@ -102,7 +102,7 @@ article:has([aria-expanded="true"]) { border-color: var(--blue); }
 .crop.landscape { width: 100%; height: auto; }
 .crop .poster { position: absolute; height: auto; }
 .missing { align-content: center; gap: 10px; color: var(--ink); font-size: .875rem; }
-.missing img { width: 68px; filter: grayscale(1); opacity: .5; }
+.missing img { width: 68px; aspect-ratio: 64 / 56; filter: grayscale(1); opacity: .5; }
 #loading, #prompt, noscript { display: block; text-align: center; margin-block: 72px; }
 @media (scripting: enabled) {
   body:has(#loading:not([hidden])) :is(#status, footer) { visibility: hidden; }
