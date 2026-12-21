@@ -21,6 +21,19 @@ def empty_snapshot(time):
     }, ensure_ascii=False).encode()
 
 
+def prior_with_gift(data):
+    state = json.loads(data)
+    state["events"] = [{
+        "id": "spot-one", "movie": "贈品測試", "gift": "限量海報", "week": 1,
+        "start": None, "end": None, "dates": [], "venues": [], "sessions": None,
+        "description": "贈送海報", "source": "spot", "origin": "automatic",
+        "url": SOURCES["spot"].url, "image": None, "imageKind": None,
+        "checkedAt": state["generatedAt"],
+    }]
+    next(row for row in state["sources"] if row["id"] == "spot")["count"] = 1
+    return json.dumps(state).encode()
+
+
 class DeliveryTests(unittest.TestCase):
     def setUp(self):
         tmp = self.enterContext(tempfile.TemporaryDirectory())
@@ -132,6 +145,51 @@ class DeliveryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             release.write()
         self.assertEqual(self.writes, [])
+
+    def test_retry_after_failed_upload_and_republish_during_outage(self):
+        self.prior = prior_with_gift(self.prior)
+        offline = json.loads(self.latest)
+        for row in offline["sources"]:
+            row.update(status="error", lastSuccessAt="2026-01-01T00:00:00Z")
+        content = json.dumps(offline).encode()
+        release.DATA.write_bytes(content)
+        with patch.object(release, "read_verified", return_value=([], {"spot-one"})):
+            release.write()
+            self.assertEqual(self.prior, content)
+            for mode in ("retry", "manual"):
+                with self.subTest(mode=mode):
+                    Path("dist/data.json").unlink(missing_ok=True)
+                    Path("out").write_text("")
+                    settings = {} if mode == "retry" else {"REPUBLISH": "true", "PREVIOUS_BLOB": self.blob}
+                    with patch.dict(os.environ, settings):
+                        release.write()
+                    self.assertEqual(Path("dist/data.json").read_bytes(), content)
+                    self.assertIn("blob=" + self.blob, Path("out").read_text())
+                    self.assertIn("digest=" + hashlib.sha256(content).hexdigest(), Path("out").read_text())
+            self.assertEqual(len(self.writes), 1)
+
+    def test_republish_cannot_mutate_data_or_restore_withdrawn_events(self):
+        with patch.dict(os.environ, {"REPUBLISH": "true"}):
+            with self.assertRaises(ValueError):
+                release.write()
+            self.prior = prior_with_gift(self.prior)
+            release.DATA.write_bytes(self.prior)
+            with patch.object(release, "read_verified", return_value=([], {"spot-one"})):
+                with self.assertRaisesRegex(ValueError, "下架"):
+                    release.write()
+        self.assertFalse(self.writes)
+        self.assertFalse(Path("dist/data.json").exists())
+
+    def test_retry_rejects_different_bytes_and_stale_main(self):
+        release.write()
+        release.DATA.write_bytes(self.latest + b" ")
+        with self.assertRaises(ValueError):
+            release.write()
+        release.DATA.write_bytes(self.prior)
+        self.main = "f" * 40
+        with self.assertRaisesRegex(ValueError, "主線"):
+            release.write()
+        self.assertEqual(len(self.writes), 1)
 
     def test_new_release_can_recover_from_failed_deployment(self):
         release.write()

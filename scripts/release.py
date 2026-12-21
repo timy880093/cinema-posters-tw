@@ -90,7 +90,7 @@ def stage(data):
         version = hashlib.sha256((target / name).read_bytes()).hexdigest()[:12]
         html = html.replace(f'"./{name}"', f'"./{name}?v={version}"')
     index.write_text(html, encoding="utf-8")
-    size = sum(len(gzip.compress(p.read_bytes())) for p in target.iterdir())
+    size = sum(len(gzip.compress(p.read_bytes(), compresslevel=6)) for p in target.iterdir())
     print(f"發布核心檔案 gzip 合計 {size} bytes")
     require(size <= 100 * 1024, "超過核心流量預算，請縮小歷史資料或拆分載入")
 
@@ -98,20 +98,26 @@ def stage(data):
 def write():
     check_main()
     blob, before = current_file()
-    require(blob == os.environ["PREVIOUS_BLOB"], "前版已變動，不覆蓋其他更新")
     old = json.loads(before.decode("utf-8"), object_pairs_hook=unique_object)
     validate_snapshot(old)
     require(DATA.is_file() and not DATA.is_symlink(), "不接受非一般檔案")
     latest = read_snapshot(DATA)
-    require(latest["generatedAt"] > old["generatedAt"], "快照時間未前進")
     manual, removed = read_verified()
     require(not any(e["id"] in removed for e in latest["events"]), "新快照含下架項目")
+    content = DATA.read_bytes()
+    if os.environ.get("REPUBLISH") == "true" or blob != os.environ["PREVIOUS_BLOB"]:
+        # 寫入後若上傳或部署失敗，只有與已存版本完全相同的成品可以重送
+        require(content == before, "前版已變動或重發內容不符，不覆蓋其他更新")
+        stage(content)
+        check_main()
+        output(blob=blob, digest=hashlib.sha256(content).hexdigest())
+        return
+    require(latest["generatedAt"] > old["generatedAt"], "快照時間未前進")
     if all(row["status"] == "error" for row in latest["sources"]):
         retained = [e for e in old["events"] if e["id"] not in removed]
         require(len(retained) < len(old["events"]) and latest["events"] == retained, "全敗僅允許下架")
     else:
         require(all(e in manual for e in latest["events"] if e["origin"] == "verified"), "未核對的人工項目")
-    content = DATA.read_bytes()
     stage(content)
     check_main()
     saved = github("contents/data.json", {

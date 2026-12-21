@@ -5,6 +5,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      republish:
+        description: 只重發資料分支現有快照，保留原核對時間
+        type: boolean
+        default: false
 
 permissions: {}
 concurrency:
@@ -33,7 +38,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python -m scripts.release previous
+      - name: 從已驗證快照恢復網站
+        if: inputs.republish == true
+        run: |
+          mkdir -p incoming
+          cp previous/data.json incoming/data.json
       - name: 擷取官網與合併已核對資料
+        if: inputs.republish != true
         run: |
           python -m pip install --only-binary :all: --require-hashes -r requirements.txt
           python -m posters --previous previous/data.json --output incoming/data.json
@@ -72,6 +83,7 @@ jobs:
         id: save
         env:
           GH_TOKEN: ${{ github.token }}
+          REPUBLISH: ${{ inputs.republish }}
           PREVIOUS_BLOB: ${{ needs.collect.outputs.previous }}
         run: python -m scripts.release write
       - name: 指定當次發布成品
