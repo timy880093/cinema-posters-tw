@@ -51,4 +51,5 @@ python scripts/measure_reads.py dist
 | 版面、操作與可及性 | [介面設計](docs/DESIGN.md) |
 | 官網入口、收錄規則與資料欄位 | [來源](docs/SOURCES.md) 與 [資料契約](docs/DATA.md) |
 | 防禦、公開資料及通報 | [安全](SECURITY.md) |
+| 正式站各來源、排程、介面、圖片和流量實測 | [交付驗收](docs/VERIFICATION.md) |
 | 測試範圍、發布、故障處理 | [驗證](docs/TESTING.md)、[讀取實測方法](docs/PERFORMANCE.md) 與 [維運](docs/OPERATIONS.md) |

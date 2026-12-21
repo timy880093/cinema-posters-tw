@@ -36,3 +36,22 @@
 | 中，私人通報入口失效 | 已啟用並確認 |
 
 共 5 項，最高風險為舊版覆寫、舊資料復活與權限過大，採單一 GitHub 平台，保留其他靜態平台的適用條件
+
+## 實作交叉審查
+
+按合併順序列出各 PR 複核的最後版本與主線壓縮提交。主責和負責實作的代理分開，審查由其他代理或主責閱讀差異、重做檢查。單一帳號下未建立自我核准，表列的是工作期間的實際複核，前九張 PR 在 CI 建立前以本機驗證，從第十張起合併須通過 GitHub Actions 的 `checks`
+
+| PR | 複核版本 | 主線 | 核對項目 | 核對時的測試 |
+| --- | --- | --- | --- | --- |
+| [#1](https://github.com/timy880093/cinema-posters-tw/pull/1) | `b37cbcc` | `a3b81d5` | 規範、需求、架構三方意見已寫入定稿，14 項逐條核對 | 文件、契約與參照 |
+| [#3](https://github.com/timy880093/cinema-posters-tw/pull/3) | `91631f9` | `d5fa082` | 主責核對資料驗證、重導向、失敗保留與撤除順序 | 28 項 Python |
+| [#2](https://github.com/timy880093/cinema-posters-tw/pull/2) | `df06444` | `ef387b4` | 審查代理核對 6 官網，修正日期、拆館、漏抓與誤判後複核 | 48 項 Python |
+| [#5](https://github.com/timy880093/cinema-posters-tw/pull/5) | `271a50f` | `9a1959b` | 主責確認量測只在回送位址，逐次檢查壓縮內容 | 整合 53 項 Python |
+| [#4](https://github.com/timy880093/cinema-posters-tw/pull/4) | `f157d41` | `6dcb2bd` | 前端審查代理確認跨午夜焦點、過期資料重試、舊版保護 | 14 項瀏覽器 |
+| [#6](https://github.com/timy880093/cinema-posters-tw/pull/6) | `f22a5b7` | `86590a7` | 官網審查代理複核省略月份、全週送完、加場重複與雙款套票 | 整合 87 項 Python |
+| [#7](https://github.com/timy880093/cinema-posters-tw/pull/7) | `4d6ca8c` | `6d7b1bd` | 另一位審查代理重播台鋁、光點台北，抽查活動圖與手工標記 | 106 項 Python、15 項瀏覽器 |
+| [#8](https://github.com/timy880093/cinema-posters-tw/pull/8) | `a96aa4d` | `e967f6b` | 複核百老匯 6 張圖、公告異動失效與兩種日期，檢查合併後的主機名單 | 114 項 Python、15 項瀏覽器 |
+| [#9](https://github.com/timy880093/cinema-posters-tw/pull/9) | `8b9d106` | `5de3dd2` | 指定影城複核移除錯誤分店、分開售票與兌換期限，同週不同版本拆筆 | 116 項 Python |
+| [#10](https://github.com/timy880093/cinema-posters-tw/pull/10) | `21d9022` | `a253d82` | 發布審查代理重現寫入後中斷，複核只重送相同資料及緊急下架 | [127 項 Python、15 項瀏覽器](https://github.com/timy880093/cinema-posters-tw/actions/runs/50829155375) |
+| [#11](https://github.com/timy880093/cinema-posters-tw/pull/11) | `6e4baf5` | `b6703cc` | 複核每來源一次逾時重試、停止條件和沿用筆數 | [131 項 Python、15 項瀏覽器](https://github.com/timy880093/cinema-posters-tw/actions/runs/50830371958) |
+| [#12](https://github.com/timy880093/cinema-posters-tw/pull/12) | `0538a2a` | `fa12f39` | 獨立比對首排、逐家篩選、全部活動保留、窄螢幕圖種和載圖量 | [131 項 Python、18 項瀏覽器](https://github.com/timy880093/cinema-posters-tw/actions/runs/50830928491) |
