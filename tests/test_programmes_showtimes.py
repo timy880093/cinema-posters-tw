@@ -20,6 +20,22 @@ DETAIL = """
 <h3>台中文心秀泰影城</h3><p>12月25日週五</p>
 <div class="seo-showtime-grid"><span class="t">20:20</span></div></article>
 """
+MAPPED = DETAIL.replace(
+    "【活動日期】12/25 (五)<br>【活動影城】大巨蛋秀泰、文心秀泰",
+    "【活動日期 / 影城】<br>🔺12/22 (二)、12/25 (五)：大巨蛋秀泰<br>🔺12/22 (二)：文心秀泰、甲館",
+)
+MIDNIGHT = """
+<section class="seo-hero"><h1>夜航 午夜場</h1><p class="seo-meta">上映日期：2026-12-18</p></section>
+<article class="seo-card"><h2>劇情簡介</h2><div>
+【售票時間】12/13 中午<br>【放映版本】4DX、Dolby Vision+Atmos<br>【活動影城】甲館<br>
+【活動日期】12/20 (日) 凌晨、12/21 (一) 凌晨<br>【活動內容】<br>
+※ 特典領取期間：2026/12/19 24:00 – 12/21 24:00 ※<br>
+(1) 凡購買 4DX 指定午夜場次，可兌換：1 張 星光海報、1 份小卡<br>
+(2) 凡購買 Dolby Vision+Atmos 指定午夜場次，可兌換：1 份小卡
+</div></article>
+<article class="seo-card"><h3>甲館</h3><p>12月20日</p>
+<div class="seo-showtime-grid"><span class="t">01:20</span></div></article>
+"""
 
 
 class ProgrammeTest(unittest.TestCase):
@@ -85,6 +101,27 @@ class ShowtimesTest(unittest.TestCase):
         detail = DETAIL.replace("1 張 聖誕場限定海報、", "").replace("發放)", "發放)<br>如海報毀損恕無法退票")
         self.assertEqual(self.collect(detail), ([], True))
 
+    def test_single_format_purchase_with_or_without_price(self):
+        original = "1 張 電影票、1 張 聖誕場限定海報、1 杯 飲料 (贈品將於 入場時 發放)"
+        for price in ("$400 / 人", ""):
+            with self.subTest(price=price):
+                detail = DETAIL.replace("$400 / 人", price).replace(original, "凡購買本片電影票1張，即贈送1張紀念海報")
+                events, complete = self.collect(detail)
+                self.assertTrue(complete)
+                self.assertEqual(len(events), 2)
+                for event in events:
+                    self.assertIn("紀念海報", event["gift"])
+                    self.assertIn("2D", event["sessions"])
+                    self.assertIn("19:00" if "大巨蛋秀泰" in event["venues"] else "20:20", event["sessions"])
+                    if price:
+                        self.assertIn(price, event["description"])
+                    self.assertNotIn("None", event["description"])
+
+    def test_unmatched_multiple_formats_do_not_share_one_gift(self):
+        for rules in ("【放映版本】2D、4DX", "【放映版本 / 影城 / 票價】<br>2D：甲館<br>4DX：乙館"):
+            with self.subTest(rules=rules), self.assertRaises(ValueError):
+                self.collect(DETAIL.replace("【放映版本】2D", rules))
+
     def test_unsafe_image_and_two_dates(self):
         detail = DETAIL.replace("12/25 (五)", "12/22 (二)、12/25 (五)").replace("、文心秀泰", "")
         events, _ = self.collect(detail.replace("assets.showtimes.com.tw", "127.0.0.1"))
@@ -125,3 +162,67 @@ class ShowtimesTest(unittest.TestCase):
         events, _ = self.collect(DETAIL.replace("2026-12-31", "2027-01-04"))
         self.assertIsNone(events[0]["start"])
         self.assertIn("12/25", events[0]["sessions"])
+
+    def test_explicit_venue_rows_keep_all_announced_days(self):
+        events, complete = self.collect(MAPPED)
+        self.assertTrue(complete)
+        self.assertEqual(len({e["id"] for e in events}), 3)
+        sites = {e["venues"][0]: e for e in events}
+        self.assertEqual(sites["大巨蛋秀泰"]["dates"], ["2026-12-22", "2026-12-25"])
+        self.assertIn("19:00", sites["大巨蛋秀泰"]["sessions"])
+        for venue in ("文心秀泰", "甲館"):
+            item = sites[venue]
+            self.assertEqual(item["start"], "2026-12-22")
+            self.assertEqual(item["end"], "2026-12-22")
+            self.assertNotIn("20:20", item["sessions"])
+            self.assertIn("2D", item["sessions"])
+            self.assertIn("開賣 12/21", item["description"])
+
+    def test_venue_rows_unknown_year_and_invalid_assignments(self):
+        events, _ = self.collect(MAPPED.replace("2026-12-31", "2027-01-01"))
+        self.assertEqual(len(events), 3)
+        for item in events:
+            self.assertIsNone(item["start"])
+            self.assertIn("12/22", item["sessions"])
+            self.assertEqual("12/25" in item["sessions"], item["venues"] == ["大巨蛋秀泰"])
+        for row in ("🔺12/32：甲館", "🔺12/22 甲館", "🔺12/22：", "🔺12/22、待定：甲館",
+                    "🔺12/22：待定",
+                    "【活動影城】甲館", "🔺12/22：大巨蛋秀泰"):
+            with self.subTest(row=row), self.assertRaises(ValueError):
+                self.collect(MAPPED.replace("🔺12/22 (二)：文心秀泰、甲館", row))
+
+    def test_mixed_months_or_unrecognized_heading(self):
+        detail = MAPPED.replace("12/22 (二)、12/25 (五)", "1/2、12/25").replace("2026-12-31", "2027-01-02")
+        events, _ = self.collect(detail)
+        self.assertTrue(all(item["start"] is None for item in events))
+        with self.assertRaises(ValueError):
+            self.collect(MAPPED.replace("活動日期 / 影城", "活動日期 / 影城 / 場次"))
+
+    def test_offer_by_format_excludes_other_screenings_and_pickup_dates(self):
+        events, complete = self.collect(MIDNIGHT)
+        self.assertTrue(complete)
+        self.assertEqual(len(events), 1)
+        item = events[0]
+        self.assertEqual(item["gift"], "1 張 星光海報")
+        self.assertEqual(item["venues"], ["甲館"])
+        self.assertEqual(item["dates"], ["2026-12-20", "2026-12-21"])
+        self.assertIn("4DX", item["sessions"])
+        self.assertIn("午夜場", item["sessions"])
+        self.assertNotIn("Dolby", str(item))
+        self.assertNotIn("01:20", item["sessions"])
+        self.assertIn("特典領取期間", item["description"])
+        self.assertIn("12/19 24:00", item["description"])
+        self.assertIn("開賣 12/13", item["description"])
+        other = MIDNIGHT.replace("兌換：1 份小卡", "兌換：1 份小卡、不贈海報")
+        self.assertEqual(self.collect(other)[0], events)
+
+    def test_unidentified_and_ambiguous_versions(self):
+        self.assertEqual(self.collect(MIDNIGHT.replace("星光海報", "貼紙")), ([], True))
+        with self.assertRaises(ValueError):
+            self.collect(MIDNIGHT.replace("4DX、Dolby Vision+Atmos", "").replace("凡購買 4DX", "凡購買"))
+        for old, new in (("凡購買 4DX", "凡購買 IMAX"),
+                         ("凡購買 4DX 指定午夜場次", "指定日"),
+                         ("兌換：1 份小卡", "兌換：1 張 另一款海報"),
+                         ("特典領取期間", "特典領取期間另定<br>特典領取期間")):
+            with self.subTest(change=new), self.assertRaises(ValueError):
+                self.collect(MIDNIGHT.replace(old, new))
