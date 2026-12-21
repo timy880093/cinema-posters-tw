@@ -2,7 +2,9 @@
 
 from datetime import date
 import unittest
+from unittest.mock import patch
 
+from posters.pipeline import refresh
 from posters.registry import SOURCES
 from posters.sources import chiayi, uch
 from posters.validation import validate_event
@@ -95,6 +97,48 @@ class CentralCinemasTest(unittest.TestCase):
             self.assertEqual((len(events), ok), (1, False))
         with self.assertRaises(ValueError):
             collect({"news.aspx": listing(row(1)), path(1): None})
+
+    def test_partial_refresh_does_not_restore_superseded_announcements(self):
+        show = "《雲端》12/23 特別場"
+        ticket = "《雲端》黑白版預售"
+        followup = "【兌換公告】《雲端》黑白版特典"
+        pack = "購買特別場套票，附贈「雲朵海報」"
+        pages = {
+            "news.aspx": listing(row(1, show), row(2, show, "2026.12.19"),
+                                 row(3, ticket), row(4, followup, "2026.12.20"), row(5)),
+            path(1): detail(pack, show),
+            path(2): detail(pack + "，場次時間：10:30", show, "2026.12.19"),
+            path(3): detail("購買 12/16 起場次的黑白版一般場電影票，可領取「夜空海報兌換券」", ticket),
+            path(4): detail("「夜空海報」12/20 起開放兌換，請持兌換券至原購票影城", followup, "2026.12.20"),
+            path(5): detail(),
+        }
+
+        def read(source):
+            if source.id == "uch":
+                return lambda fetch, today: collect(pages.copy())
+            return lambda fetch, today: ([], True)
+
+        with patch("posters.pipeline.load_collector", read), patch("posters.pipeline.utc_now") as now:
+            now.return_value = "2026-12-21T01:00:00Z"
+            initial = refresh(None, [], set())
+            pairs = [e for e in initial["events"] if not e["url"].endswith(path(5))]
+            self.assertEqual(len(pairs), 2)
+            self.assertTrue(any("10:30" in e["sessions"] for e in pairs))
+            self.assertTrue(any("12/20" in e["description"] for e in pairs))
+            now.return_value = "2026-12-21T02:00:00Z"
+            for missing in (1, 2, 3, 4):
+                with self.subTest(missing=missing), patch.dict(pages, {path(missing): None}):
+                    updated = refresh(initial, [], set())
+                    self.assertEqual(len(updated["events"]), 3)
+                    self.assertTrue(all(e in updated["events"] for e in pairs))
+                    ordinary, = [e for e in updated["events"] if e["url"].endswith(path(5))]
+                    self.assertEqual(ordinary["checkedAt"], now.return_value)
+                    state = next(s for s in updated["sources"] if s["id"] == "uch")
+                    self.assertEqual(state["status"], "partial")
+                    self.assertEqual(state["lastSuccessAt"], initial["generatedAt"])
+            recovered = refresh(updated, [], set())
+            self.assertEqual(len(recovered["events"]), 3)
+            self.assertTrue(all(e["checkedAt"] == now.return_value for e in recovered["events"]))
 
     def test_no_bag_or_lottery_or_completed_giveaway(self):
         for body in ("電影票可換限定卡，電影海報僅供示意", "買票送海報收納袋", "電影票可抽獎獲得海報",

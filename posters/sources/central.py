@@ -230,9 +230,14 @@ def _detail(fetch, source, venue, entry):
 def collect_news(fetch, today, source, venue):
     entries, complete = _listing(fetch, source, today)
     records, details_ok = collect_details(entries.items(), lambda entry: _detail(fetch, source, venue, entry))
+    complete = complete and details_ok
     activities = {}
     vouchers = {}
     for _, title, event, followup, voucher in sorted(records, key=lambda row: row[0]):
+        special = "特別場套票" in (event["sessions"] or "")
+        # 有些特別場與兌換券由多則公告拼成，未讀全時保留前版，避免舊公告覆蓋補充內容
+        if not complete and (special or voucher or followup):
+            continue
         key = event["id"]
         if followup or voucher:
             # 只合併能唯一對應的後續領取公告，保留原始電影票的適用場次
@@ -244,11 +249,11 @@ def collect_news(fetch, today, source, venue):
                 key = vouchers[reference][0]
                 for field in ("id", "start", "end", "dates", "sessions", "week"):
                     event[field] = activities[key][field]
-        elif "特別場套票" in (event["sessions"] or ""):
+        elif special:
             # 先公告場次日期、再另發補上時間時，以較新的公告為準
             group = (title.rstrip("!"), tuple(event["dates"]), event["start"], event["end"], event["gift"])
             key = (group, event["sessions"])
             if event["sessions"] != "特別場套票":
                 activities.pop((group, "特別場套票"), None)
         activities[key] = event
-    return result(list(activities.values()), complete and details_ok)
+    return result(list(activities.values()), complete)
