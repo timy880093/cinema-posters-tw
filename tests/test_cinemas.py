@@ -74,6 +74,11 @@ class WordingTests(unittest.TestCase):
                          ("2026-12-31", "2027-01-03", ["2026-12-31", "2027-01-02", "2027-01-03"]))
         self.assertEqual(period("活動日期：12/20、22、25", TODAY), (None, None, []))
 
+    def test_adjacent_unrelated_poster(self):
+        for text in ("贈送卡片，電影海報供欣賞", "贈送卡片，請看電影海報", "特典卡一組，電影海報現場展示"):
+            with self.subTest(text=text):
+                self.assertIsNone(announcement("sk-1", sk.INDEX, "《晚風》購票禮", text, TODAY))
+
     def test_poster_must_belong_to_the_gift(self):
         self.assertIsNone(announcement("sk-1", sk.INDEX, "《山》首週特典",
                                        "贈送卡片。電影海報供欣賞", TODAY))
@@ -155,6 +160,16 @@ class OfficialPages(unittest.TestCase):
         self.assertIn("19:00", items[0]["sessions"])
         self.assertNotIn("乙館", items[0]["description"])
         self.assertNotEqual(items[0]["id"], items[1]["id"])
+
+    def test_adjacent_venue_time(self):
+        for body in ("12/22 甲館19:00、12/25 乙館20:00", "12/22甲館19:00、12/25乙館20:00"):
+            with self.subTest(body=body):
+                items, ok = sk.collect(Fixture({sk.INDEX:
+                    '<div data-bs-target="#newsModal-3">《晴天》特別場</div>'
+                    f'<div id="newsModal-3"><div class="modal-body">{body}，購票贈海報</div></div>'}), TODAY)
+                self.assertTrue(ok)
+                self.assertEqual([(e["venues"], e["start"]) for e in items],
+                                 [(["甲館"], "2026-12-22"), (["乙館"], "2026-12-25")])
 
     def test_venice_reads_more_than_four_pages(self):
         pages = {}

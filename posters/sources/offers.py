@@ -12,7 +12,7 @@ DATE = re.compile(rf"(?<!\d){DAY}(?!\d)")
 EXPLICIT = re.compile(r"(?:活動日期|適用場次|放映日期|活動日|放映日|場次日期|限定?於?)\s*[:|]?\s*(?=\d{1,4}[年/月-])")
 THROUGH = re.compile(r"\s*(?:到|至|[~～\-—–－])\s*")
 JOIN = re.compile(r"\s*[、,]\s*(?=\d{1,4}[年/月-])")
-BOOTH = re.compile(rf"(?<!\d){DAY}\s+([^、,。:\d]{{1,30}}(?:館|影城|戲院|中心|影廳))\s+((?:[01]?\d|2[0-3]):[0-5]\d)")
+BOOTH = re.compile(rf"(?<!\d){DAY}\s*([^、,。:\d]{{1,30}}?(?:館|影城|戲院|中心|影廳))\s*((?:[01]?\d|2[0-3]):[0-5]\d)")
 WEEK = re.compile(r"(?:首|第\s*([一二三四五六七八九十\d]{1,3})\s*)[周週]")
 NO_GIFT = re.compile(r"(?:不(?:再|另|會)?(?:贈送?|送|提供|含)|未贈|無)[^,。]{0,12}海報|"
                      r"海報(?:展示|設計|比賽|展覽)|(?:海報|贈品).{0,8}(?:已贈完|已送完|已兌換完畢|已售罄)")
@@ -153,7 +153,7 @@ def announcement(key, page, title, body, anchor, image=None, venues=None):
     text = f"{title} {body}"
     if "海報" not in text or "得獎名單" in title or NO_GIFT.search(text):
         return None
-    clauses = [part for field in (title, body) for part in re.split(r"[。!！;；]", field)]
+    clauses = [part for field in (title, body) for part in re.split(r"[。,，!！;；]", field)]
     if not any("海報" in part and BONUS.search(part) for part in clauses):
         return None
     if re.search(r"抽(?:出|獎|中).{0,12}海報", text):
