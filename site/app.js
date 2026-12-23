@@ -583,6 +583,7 @@ function cardFrames(origin) {
 // 沙粒只吹一陣就停，不持續播放，減少動態時完全不畫
 function wind(box) {
   const canvas = element('canvas', '', 'wind');
+  canvas.setAttribute('aria-hidden', 'true');
   const pen = canvas.getContext('2d');
   box.prepend(canvas);
   let grains = [], left = 0, frame = 0, last;
@@ -595,7 +596,9 @@ function wind(box) {
       grains.push({x: Math.random() * width, y: height * (.62 + Math.random() * .34), age: 0,
         life: 900 + Math.random() * 1300, speed: .04 + Math.random() * .1, size: .5 + Math.random() * .7});
     }
-    pen.clearRect(0, 0, width, height);
+    // 視窗可能剛縮小，依畫布實際大小清除才不會殘留
+    const scale = pen.getTransform().a;
+    pen.clearRect(0, 0, canvas.width / scale, canvas.height / scale);
     grains = grains.filter(g => g.age + step < g.life);
     for (const g of grains) {
       g.age += step;
@@ -608,13 +611,16 @@ function wind(box) {
   }
   return duration => {
     if (reducedMotion.matches) return;
-    canvas.width = canvas.clientWidth * devicePixelRatio;
-    canvas.height = canvas.clientHeight * devicePixelRatio;
-    pen.scale(devicePixelRatio, devicePixelRatio);
+    const width = Math.round(canvas.clientWidth * devicePixelRatio);
+    const height = Math.round(canvas.clientHeight * devicePixelRatio);
+    // 重設尺寸會清空畫布，大小相同就保留吹到一半的沙粒
+    if (canvas.width !== width || canvas.height !== height) Object.assign(canvas, {width, height});
+    pen.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
     pen.fillStyle = getComputedStyle(canvas).color;
-    left = duration;
+    left = Math.max(left, duration);
+    if (frame) return;
     last = undefined;
-    if (!frame) frame = requestAnimationFrame(draw);
+    frame = requestAnimationFrame(draw);
   };
 }
 const breeze = wind($('header'));

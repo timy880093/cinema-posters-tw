@@ -456,7 +456,7 @@ for (const width of [320, 390, 1440]) {
   });
 }
 
-test('手機缺圖時，票根圖示載入前後的提示文字位置固定', async t => {
+test('手機缺圖時，網站圖示載入前後的提示文字位置固定', async t => {
   let top;
   const {page} = await visit(t, {width: 320, snapshot: data([events[4]]), beforeTicket: async tab => {
     const hint = tab.getByText('暫無海報圖', {exact: true});
@@ -564,6 +564,27 @@ test('沙粒吹一陣後停止，減少動態時完全不出現', async t => {
   await page.locator('#theme').click();
   await page.clock.runFor(600);
   assert.ok(!await drawn());
+});
+
+test('飄沙途中再次觸發不會中斷，縮小視窗後不殘留沙粒，開電影時標題列也有飄沙', async t => {
+  const {page} = await visit(t);
+  const drawn = area => page.locator(area + ' .wind').evaluate(canvas =>
+    canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.some(value => value > 0));
+  await page.setViewportSize({width: 1440, height: 800});
+  await page.emulateMedia({reducedMotion: 'no-preference'});
+  await page.locator('#theme').click();
+  await page.clock.runFor(600);
+  // 在同一段程式觸發並檢查，避免下一格補畫蓋過中斷
+  assert.ok(await page.locator('header .wind').evaluate(canvas => {
+    document.querySelector('#theme').click();
+    return canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.some(value => value > 0);
+  }));
+  await page.setViewportSize({width: 390, height: 800});
+  await page.clock.runFor(8000);
+  assert.ok(!await drawn('header'));
+  await page.locator('.summary button').first().click();
+  await page.clock.runFor(500);
+  assert.ok(await drawn('#film'));
 });
 
 test('壞圖與無圖時保留電影、條件和原文入口', async t => {

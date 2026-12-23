@@ -71,6 +71,9 @@
     linear-gradient(168deg, #0f211d 8%, #1a3830 56%, #10251f);
 }
 ::selection { background: var(--action); color: var(--on-action); }
+/* 深色頁首與主按鈕的底色接近一般選取色，另外指定才看得出選取範圍 */
+header ::selection, .dialog-head ::selection { background: var(--gold); color: var(--sky-top); }
+.primary::selection { background: var(--on-action); color: var(--action); }
 body, h1, h2, h3, p, fieldset, ul, dd, dialog { margin: 0; }
 body { display: flex; flex-direction: column; min-height: 100svh; }
 a { color: var(--accent); text-underline-offset: .18em; }
@@ -119,7 +122,7 @@ input::placeholder { color: var(--ink); opacity: 1; }
 #periods { gap: 32px; }
 #periods button { position: relative; padding: 14px 2px 16px; color: var(--ink); font-size: 1rem; font-weight: 500; letter-spacing: .025em; }
 #periods [aria-pressed="true"] { color: var(--accent); font-weight: 700; }
-#periods [aria-pressed="true"]::after { content: ""; position: absolute; inset: auto -4px -1px; height: 6px; border-radius: 68% 32% 0 0 / 100% 100% 0 0; background: linear-gradient(100deg, var(--dune) 55%, var(--accent) 72%); transform-origin: left bottom; }
+#periods [aria-pressed="true"]::after { content: ""; position: absolute; inset: auto -4px -1px; height: 6px; border-radius: 68% 32% 0 0 / 100% 100% 0 0; background: linear-gradient(100deg, var(--accent) 72%, var(--dune)); transform-origin: left bottom; }
 #periods button:disabled { color: var(--ink); opacity: .7; }
 .counter { gap: 12px; font-size: .94rem; color: var(--ink); }
 #reset { min-height: 44px; gap: 3px; font-weight: 600; color: var(--accent); }
