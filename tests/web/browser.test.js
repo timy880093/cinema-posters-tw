@@ -197,16 +197,19 @@ test('從封面放大到中央，關閉動畫完成才解除背景鎖定，途�
   const film = page.locator('#film');
   const first = await page.locator('.summary button').evaluate(button => {
     button.click();
-    return document.querySelector('#film').getBoundingClientRect();
+    const dialog = document.querySelector('#film');
+    [window.motion] = dialog.getAnimations();
+    return dialog.getBoundingClientRect();
   });
   await film.evaluate(dialog => Promise.all(dialog.getAnimations().map(animation => animation.finished)));
   const final = await film.boundingBox();
   assert.ok(first.width < final.width && first.height < final.height);
   assert.ok(first.x + first.width / 2 < final.x + final.width / 2);
   await film.locator('.offer').focus();
-  // 讓第二個按鍵確實落在收合期間，不受測試機速度影響
+  // 停在收合中段再按第二個鍵，getAnimations 在倒放的第一格可能還列不出動畫
   await film.evaluate(dialog => dialog.addEventListener('cancel', () => {
-    for (const animation of dialog.getAnimations()) animation.pause();
+    window.motion.pause();
+    window.motion.currentTime = 140;
   }, {once: true}));
   await page.keyboard.press('Escape');
   await page.keyboard.press('Enter');
@@ -545,6 +548,22 @@ test('儲存的配色值無效時仍跟隨系統', async t => {
   await page.getByRole('button', {name: '切換至淺色模式'}).waitFor();
   await page.emulateMedia({colorScheme: 'light'});
   await page.getByRole('button', {name: '切換至深色模式'}).waitFor();
+});
+
+test('沙粒吹一陣後停止，減少動態時完全不出現', async t => {
+  const {page} = await visit(t);
+  const drawn = () => page.locator('header .wind').evaluate(canvas =>
+    canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.some(value => value > 0));
+  await page.emulateMedia({reducedMotion: 'no-preference'});
+  await page.locator('#theme').click();
+  await page.clock.runFor(600);
+  assert.ok(await drawn());
+  await page.clock.runFor(8000);
+  assert.ok(!await drawn());
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  await page.locator('#theme').click();
+  await page.clock.runFor(600);
+  assert.ok(!await drawn());
 });
 
 test('壞圖與無圖時保留電影、條件和原文入口', async t => {

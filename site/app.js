@@ -580,6 +580,46 @@ function cardFrames(origin) {
   ];
 }
 
+// 沙粒只吹一陣就停，不持續播放，減少動態時完全不畫
+function wind(box) {
+  const canvas = element('canvas', '', 'wind');
+  const pen = canvas.getContext('2d');
+  box.prepend(canvas);
+  let grains = [], left = 0, frame = 0, last;
+  function draw(now) {
+    const step = Math.min(50, now - (last ?? now));
+    const {clientWidth: width, clientHeight: height} = canvas;
+    last = now;
+    left -= step;
+    if (left > 0 && grains.length < Math.min(70, width / 12)) {
+      grains.push({x: Math.random() * width, y: height * (.62 + Math.random() * .34), age: 0,
+        life: 900 + Math.random() * 1300, speed: .04 + Math.random() * .1, size: .5 + Math.random() * .7});
+    }
+    pen.clearRect(0, 0, width, height);
+    grains = grains.filter(g => g.age + step < g.life);
+    for (const g of grains) {
+      g.age += step;
+      g.x += g.speed * step;
+      g.y -= Math.sin(g.age / 260) * g.speed * step * .22 + step * .004;
+      pen.globalAlpha = Math.sin(g.age / g.life * Math.PI) * .75;
+      pen.fillRect(g.x, g.y, g.size * (1 + g.speed * 9), g.size);
+    }
+    frame = left > 0 || grains.length ? requestAnimationFrame(draw) : 0;
+  }
+  return duration => {
+    if (reducedMotion.matches) return;
+    canvas.width = canvas.clientWidth * devicePixelRatio;
+    canvas.height = canvas.clientHeight * devicePixelRatio;
+    pen.scale(devicePixelRatio, devicePixelRatio);
+    pen.fillStyle = getComputedStyle(canvas).color;
+    left = duration;
+    last = undefined;
+    if (!frame) frame = requestAnimationFrame(draw);
+  };
+}
+const breeze = wind($('header'));
+const filmBreeze = wind($('#film .dialog-head'));
+
 let cardMotion;
 function showFilm(toggle, entries, gifts) {
   $('#film-title').textContent = toggle.textContent;
@@ -593,6 +633,7 @@ function showFilm(toggle, entries, gifts) {
   toggle.focus({preventScroll: true});
   openDialog(filmDialog);
   if (reducedMotion.matches) return;
+  filmBreeze(700);
   const summary = toggle.closest('.summary');
   const origin = results.classList.contains('wall') ? summary.querySelector('.thumb') : summary;
   cardMotion = filmDialog.animate(cardFrames(origin), {duration: 280, easing: 'cubic-bezier(.2,.8,.22,1)'});
@@ -770,11 +811,13 @@ for (const button of $('#periods').children) {
     period = button.dataset.period;
     date.value = '';
     render();
+    breeze(900);
   };
 }
 refresh.onclick = load;
 $('#reset').onclick = reset;
 $('#status').onclick = showSources;
+$('#theme').addEventListener('click', () => breeze(1400));
 function onBackdrop(dialog, event) {
   if (event.target !== dialog) return false;
   const rect = dialog.getBoundingClientRect();
@@ -989,3 +1032,4 @@ const reviewed = new Map([
 ]);
 
 load();
+breeze(3600);
