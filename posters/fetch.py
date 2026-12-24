@@ -1,10 +1,12 @@
 """每次更新各自持有一份有預算、只讀公開頁面的擷取器"""
 
+from dataclasses import dataclass
 from functools import cache
 import http.client
 import ipaddress
 import socket
 import ssl
+import sys
 import time
 from urllib.parse import quote, urldefrag, urljoin, urlsplit
 from urllib.robotparser import RobotFileParser
@@ -30,10 +32,23 @@ class FetchError(RuntimeError):
     """來源拒絕、無法讀取或超過擷取限制"""
 
 
+@dataclass
+class Attempt:
+    """只存程式內定的階段和拒絕訊號，每次連線獨立記錄"""
+
+    stage: str = "送出請求"
+    signal: str = ""
+
+
 class HTTPS(http.client.HTTPConnection):
     default_port = 443
 
+    def __init__(self, host, *, timeout, attempt=None):
+        super().__init__(host, timeout=timeout)
+        self.attempt = attempt or Attempt()
+
     def connect(self):
+        self.attempt.stage = "DNS解析"
         addresses = socket.getaddrinfo(self.host, 443, type=socket.SOCK_STREAM)
         if not addresses:
             raise FetchError("找不到主機")
@@ -45,11 +60,14 @@ class HTTPS(http.client.HTTPConnection):
         family, kind, protocol, _, addr = next(
             (entry for entry in addresses if entry[0] == socket.AF_INET), addresses[0]
         )
+        self.attempt.stage = "TCP連線"
         raw = socket.socket(family, kind, protocol)
         try:
             raw.settimeout(self.timeout)
             raw.connect(addr)
+            self.attempt.stage = "TLS交握"
             self.sock = tls_context().wrap_socket(raw, server_hostname=self.host)
+            self.attempt.stage = "送出請求"
         except Exception:
             raw.close()
             raise
@@ -79,19 +97,49 @@ def read_page(response: http.client.HTTPResponse, *, deadline: float = float("in
     return body.decode(charset).removeprefix("\ufeff")
 
 
-def request(url: str, timeout: float) -> tuple[int, str | None, str]:
+def denial_signal(response: http.client.HTTPResponse) -> str:
+    """只分類當次 403 的固定訊號，不保存或輸出官網原文"""
+    if response.getheader("cf-mitigated") == "challenge":
+        return "Cloudflare驗證頁"
+    content = response.getheader("Content-Type", "").partition(";")[0].strip().lower()
+    encoding = response.getheader("Content-Encoding", "identity").lower()
+    if content not in {"text/html", "text/plain"} or encoding != "identity":
+        return "未辨識"
+    try:
+        sample = response.read1(8192).lower()
+    except (OSError, ValueError, http.client.HTTPException):
+        # 已收到 403，即使讀取說明逾時也必須停讀
+        return "讀取失敗"
+    if b"automated requests are not allowed" in sample:
+        return "拒絕自動請求"
+    if b"configured to block access from your country" in sample:
+        return "地區限制"
+    if b"access denied" in sample:
+        if b"https://errors.edgesuite.net/" in sample or response.getheader("Server") == "AkamaiGHost":
+            return "Akamai拒絕頁"
+        return "一般拒絕頁"
+    return "未辨識"
+
+
+def request(url: str, timeout: float, attempt: Attempt) -> tuple[int, str | None, str]:
     deadline = time.monotonic() + timeout
     parts = urlsplit(url)
     path = quote(parts.path or "/", safe="/%:@!$&'()*+,;=-._~")
     if parts.query:
         path += "?" + quote(parts.query, safe="/%:@!$&'()*+,;=-._~?")
-    connection = HTTPS(parts.netloc, timeout=timeout)
+    connection = HTTPS(parts.netloc, timeout=timeout, attempt=attempt)
     try:
         connection.request("GET", path, headers={"User-Agent": USER_AGENT, "Accept-Encoding": "identity"})
+        attempt.stage = "等待回應標頭"
         with connection.getresponse() as response:
-            return response.status, response.getheader("Location"), (
-                read_page(response, deadline=deadline) if response.status == 200 else ""
-            )
+            attempt.stage = "HTTP回應"
+            if response.status == 403:
+                attempt.signal = denial_signal(response)
+            body = ""
+            if response.status == 200:
+                attempt.stage = "讀取本文"
+                body = read_page(response, deadline=deadline)
+            return response.status, response.getheader("Location"), body
     finally:
         connection.close()
 
@@ -113,7 +161,7 @@ class Fetcher:
         except ValueError as error:
             raise FetchError("連線網址不合法") from error
 
-    def _send(self, url: str) -> tuple[int, str | None, str]:
+    def _send(self, url: str, target: str, redirects: int, *, retry: bool = False) -> tuple[int, str | None, str]:
         now = time.monotonic()
         wait = max(0.0, self.last + self.delay - now)
         available = self.deadline - now - wait
@@ -123,32 +171,55 @@ class Fetcher:
             time.sleep(wait)
         self.count += 1
         self.last = time.monotonic()
+        attempt = Attempt()
+
+        def report(result: str) -> None:
+            elapsed = int(1000 * (time.monotonic() - self.last))
+            signal = f" 訊號={attempt.signal}" if attempt.signal else ""
+            print(f"{self.source.id} 擷取診斷 位置={target} 轉址={redirects} 請求={self.count} "
+                  f"嘗試={2 if retry else 1} 階段={attempt.stage} 耗時={elapsed}ms 結果={result}{signal}",
+                  file=sys.stderr)
+
         try:
-            reply = request(url, min(available, 10))
+            reply = request(url, min(available, 10), attempt)
         except TimeoutError as error:
+            report("連線逾時")
             # 每家影城每輪只容許一次暫時逾時重試，仍計入原請求、速率及總時間限制
             if self.retried_timeout:
                 raise FetchError("連線逾時") from error
             self.retried_timeout = True
-            return self._send(url)
+            return self._send(url, target, redirects, retry=True)
         except ssl.SSLError as error:
+            report("TLS錯誤")
             raise FetchError("TLS 驗證或連線失敗") from error
         except socket.gaierror as error:
+            report("DNS錯誤")
             raise FetchError("DNS 解析失敗") from error
         except (OSError, ValueError, http.client.HTTPException) as error:
+            report("連線或回應格式錯誤")
             raise FetchError("連線或回應格式錯誤") from error
+        except FetchError:
+            report("連線或回應檢查失敗")
+            raise
+        status = reply[0]
+        if status in (401, 403, 429, 503):
+            self.stopped = True
+        if status >= 400 and not (target == "robots.txt" and status in (404, 410)):
+            report(f"HTTP {status}")
         if time.monotonic() > self.deadline:
             raise FetchError("來源已逾時")
         return reply
 
     def _read(self, url: str, *, robots: bool = False) -> str:
-        for _ in range(4):
+        # 只記錄入口類別，轉址、分頁和明細可能含有外站提供的敏感字串
+        target = "robots.txt" if robots else ("公告入口" if url == self.source.url else "其他頁")
+        for redirects in range(4):
             if not robots or url != self.source.robots_redirect:
                 self._check(url)
             url = urldefrag(url).url
             if self.robots and not self.robots.can_fetch(USER_AGENT, url):
                 raise FetchError("官網未開放此路徑")
-            status, location, body = self._send(url)
+            status, location, body = self._send(url, target, redirects)
             if status == 200:
                 return body
             if status in (301, 302, 303, 307, 308) and location:
@@ -156,8 +227,6 @@ class Fetcher:
                 continue
             if robots and status in (404, 410):
                 return ""
-            if status in (401, 403, 429, 503):
-                self.stopped = True
             raise FetchError(f"官網回應 HTTP {status}")
         raise FetchError("轉址次數過多")
 
