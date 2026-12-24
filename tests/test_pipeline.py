@@ -62,8 +62,8 @@ class PipelineTests(unittest.TestCase):
         first = self.run_round()
         self.assertEqual(report(first)["lastSuccessAt"], TIME)
         self.assertEqual(report(first)["count"], 2)
-        self.assertEqual(report(first, "sk")["status"], "error")
-        self.assertIsNone(report(first, "sk")["lastSuccessAt"])
+        self.assertEqual(report(first, "ambassador")["status"], "error")
+        self.assertIsNone(report(first, "ambassador")["lastSuccessAt"])
         self.now.return_value = LATER
         self.answers["spot"] = ([activity(gift="修正版"), activity("spot-third")], False)
         second = self.run_round(first)
@@ -85,11 +85,11 @@ class PipelineTests(unittest.TestCase):
     def test_invalid_source_cannot_overwrite_previous_or_other_sources(self):
         first = self.run_round()
         self.now.return_value = LATER
-        self.answers["sk"] = ([activity("sk-new")], True)
+        self.answers["ambassador"] = ([activity("ambassador-new")], True)
         for answer in (
             ([], False), ([activity(), activity()], True),
             ([activity(), activity("spot-bad", week="X")], True),
-            ([activity("sk-new")], True), ([], "ok"),
+            ([activity("ambassador-new")], True), ([], "ok"),
             ([activity(origin="verified")], True),
         ):
             with self.subTest(answer=answer):
@@ -98,7 +98,7 @@ class PipelineTests(unittest.TestCase):
                 self.assertEqual(report(second)["status"], "error")
                 self.assertEqual(report(second)["lastSuccessAt"], TIME)
                 self.assertIn(first["events"][0], second["events"])
-                self.assertEqual(report(second, "sk")["count"], 1)
+                self.assertEqual(report(second, "ambassador")["count"], 1)
 
     def test_unsafe_image_removed_and_event_kept(self):
         self.answers["spot"] = ([activity(image="http://127.0.0.1/x", imageKind="gift")], True)
@@ -115,7 +115,7 @@ class PipelineTests(unittest.TestCase):
         second = self.run_round(first, manual=[fixed])
         self.assertEqual(len(second["events"]), 1)
         self.assertEqual(second["events"][0]["origin"], "automatic")
-        self.answers = {"sk": ([], True)}
+        self.answers = {"ambassador": ([], True)}
         third = self.run_round(second, manual=[fixed])
         self.assertEqual(third["events"], second["events"])
         self.assertEqual(self.run_round(first)["events"], [])
@@ -135,6 +135,21 @@ class PipelineTests(unittest.TestCase):
         third = self.run_round(second, manual=[verified("spot-first")], withdrawn={"spot-first"})
         self.assertEqual(third["events"], [])
         self.assertEqual(report(third)["count"], 0)
+
+    def test_stopped_source_is_not_read_and_keeps_known_events(self):
+        before = self.run_round()
+        self.answers["mld"] = ([activity("mld-new")], True)
+        before["events"].append(activity("mld-old", source="mld", origin="automatic", checkedAt=TIME))
+        report(before, "mld").update(count=1, status="error", lastSuccessAt=TIME)
+        self.now.return_value = LATER
+        after = self.run_round(before)
+        self.assertEqual({e["id"] for e in after["events"]}, {"spot-first", "mld-old"})
+        self.assertEqual(report(after, "mld")["status"], "stopped")
+        self.assertEqual(report(after, "mld")["lastSuccessAt"], TIME)
+        # 停止同步的影城不能讓其他影城全數失敗時仍被當成有更新
+        self.answers.clear()
+        with self.assertRaisesRegex(ValueError, "所有來源皆失敗"):
+            self.run_round(after)
 
     def test_30_days_in_taipei(self):
         self.answers["spot"] = ([
@@ -185,7 +200,7 @@ class PipelineTests(unittest.TestCase):
             output = Path(directory) / "data.json"
             previous.write_text(json.dumps(self.run_round()))
             self.now.return_value = LATER
-            self.answers = {"spot": ([activity("spot-next")], False), "sk": ([], True)}
+            self.answers = {"spot": ([activity("spot-next")], False), "ambassador": ([], True)}
             args = ["--previous", str(previous), "--output", str(output)]
             with redirect_stdout(StringIO()) as report, redirect_stderr(StringIO()):
                 self.assertEqual(main(args), 0)
@@ -246,7 +261,7 @@ class PipelineTests(unittest.TestCase):
             self.answers.clear()
             self.assertNotEqual(main(update), 0)
             self.assertEqual(output.read_bytes(), original)
-            self.answers = {"sk": ([], True)}
+            self.answers = {"ambassador": ([], True)}
             for invalid in ([verified(), verified()], [verified("spot-bad", week=-1)],
                             [verified("spot-bad", when="2028-01-01T00:00:00Z")], {}):
                 manual.write_text(json.dumps(invalid))

@@ -427,6 +427,16 @@ test('台北跨午夜切換已結束，過兩小時顯示延遲，失敗與無�
   for (const text of ['更新失敗', '部分更新', '上次完整更新', '尚無完整更新紀錄']) assert.ok(records.includes(text));
 });
 
+test('停止同步的影城另外標示，不計入待更新', async t => {
+  const snapshot = data();
+  snapshot.sources[1].status = 'stopped';
+  const {page} = await visit(t, {snapshot});
+  assert.equal(await page.locator('#sources-label').innerText(), '資料來源');
+  await page.locator('#status').click();
+  const record = await page.locator('#source-list li').filter({hasText: '威秀影城'}).innerText();
+  assert.ok(record.includes('已停止同步') && record.includes('請直接查看官網'));
+});
+
 for (const width of [320, 390, 1440]) {
   test(width + ' 像素寬時，先繪製讀取畫面再顯示活動不會推移頁尾與狀態', async t => {
     const {page} = await visit(t, {width, onRead: async (route, _reads, tab) => {

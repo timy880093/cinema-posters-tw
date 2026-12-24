@@ -138,7 +138,7 @@ def validate_snapshot(snapshot: dict, *, allow_original: bool = False) -> None:
         seen.add(key)
         source = SOURCES[key]
         require(report["url"] == source.url and report["name"] == source.name, "來源資料不符")
-        require(report["status"] in ("ok", "partial", "error"), "更新結果錯誤")
+        require(report["status"] in ("ok", "partial", "error", "stopped"), "更新結果錯誤")
         last = report["lastSuccessAt"]
         if last is not None:
             timestamp(last)

@@ -1,0 +1,38 @@
+[
+  {
+    "id": "miranew-787",
+    "source": "miranew",
+    "movie": "沙丘：第三部",
+    "gift": "影城限定雙海報組，命運對峙特典與傑森摩莫亞海報",
+    "week": null,
+    "start": null,
+    "end": null,
+    "dates": [],
+    "venues": [],
+    "sessions": null,
+    "description": "購買 2 張電影票可兌換雙海報組 1 份，4 張可兌換 2 份，以此類推，取票後於場次開放時持票根至櫃檯領取，數量有限，送完為止，官網未載明起訖日",
+    "url": "https://www.miranewcinemas.com/News/Detail?id=787&type=1",
+    "image": "https://www.miranewcinemas.com/MiramarApp/Resource/8df6010329d8743_origin.jpg",
+    "imageKind": "announcement",
+    "checkedAt": "2026-12-24T18:59:07Z",
+    "origin": "verified"
+  },
+  {
+    "id": "miranew-788",
+    "source": "miranew",
+    "movie": "復仇者聯盟：末日崛起",
+    "gift": "影城獨家角色海報 巴奇",
+    "week": null,
+    "start": null,
+    "end": null,
+    "dates": [],
+    "venues": [],
+    "sessions": null,
+    "description": "購買電影全票並加購任一套餐，單人套餐贈 1 張、雙人 2 張、三人 3 張，每人每次限購 4 組套餐，取票及兌換餐飲後於場次開放時持票根至櫃檯領取，送完為止，官網未載明起訖日",
+    "url": "https://www.miranewcinemas.com/News/Detail?id=788&type=1",
+    "image": "https://www.miranewcinemas.com/MiramarApp/Resource/8df603ce7d3e5b1_origin.jpg",
+    "imageKind": "announcement",
+    "checkedAt": "2026-12-24T18:59:07Z",
+    "origin": "verified"
+  }
+]

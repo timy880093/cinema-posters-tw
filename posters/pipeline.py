@@ -65,9 +65,11 @@ def refresh(previous: dict | None, manual: list[dict], withdrawn: set[str]) -> d
     before = previous["events"] if previous else []
     last = {s["id"]: s["lastSuccessAt"] for s in previous["sources"]} if previous else {}
     with ThreadPoolExecutor(max_workers=4) as pool:
-        results = dict(zip(SOURCES, pool.map(collect, SOURCES.values()), strict=True))
+        active = {key: source for key, source in SOURCES.items() if not source.stopped}
+        results = dict.fromkeys(SOURCES, ("stopped", None, []))
+        results.update(zip(active, pool.map(collect, active.values()), strict=True))
     generated = utc_now()
-    if all(status == "error" for status, _, _ in results.values()):
+    if all(status in ("error", "stopped") for status, _, _ in results.values()):
         # 全敗時只准從有效前版刪除明列項目，其他操作等下次成功再做
         events = [e for e in before if e["id"] not in withdrawn]
         require(len(events) < len(before), "所有來源皆失敗，保留原站")

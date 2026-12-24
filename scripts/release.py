@@ -145,7 +145,7 @@ def write():
         output(blob=blob, digest=hashlib.sha256(content).hexdigest())
         return
     require(latest["generatedAt"] > old["generatedAt"], "快照時間未前進")
-    if all(row["status"] == "error" for row in latest["sources"]):
+    if all(row["status"] in ("error", "stopped") for row in latest["sources"]):
         retained = [e for e in old["events"] if e["id"] not in removed]
         require(len(retained) < len(old["events"]) and latest["events"] == retained, "全敗僅允許下架")
     else:
