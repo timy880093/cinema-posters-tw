@@ -2,6 +2,7 @@
 
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from importlib import import_module
 import sys
@@ -21,13 +22,13 @@ def utc_now() -> str:
 
 
 def load_collector(source: Source):
-    return import_module(f"posters.sources.{source.id}").collect
+    return import_module(f"posters.sources.{source.id}{'_channel' if source.channel else ''}").collect
 
 
 def collect(source: Source) -> tuple[str, str | None, list[dict]]:
     try:
         today = timestamp(utc_now()).astimezone(TAIPEI).date()
-        rows, complete = load_collector(source)(Fetcher(source), today)
+        rows, complete = load_collector(source)(Fetcher(replace(source, url=source.channel or source.url)), today)
         checked = utc_now()
         require(isinstance(rows, list) and len(rows) <= MAX_PER_SOURCE, "來源資料格式或數量有誤")
         require(type(complete) is bool and (complete or len(rows) > 0), "來源未完整取得")

@@ -51,7 +51,7 @@ const hosts = {
   in89: ['www.in89cinemax.com', 'img.in89cinemax.com'],
   venice: ['www.venice-cinemas.com.tw'],
   spot: ['www.spot-hs.org.tw'],
-  mld: ['mldcinema.com.tw'],
+  mld: ['mldcinema.com.tw', 'shoplineimg.com', 'shop.mld.com.tw'],
   taipei: ['www.spot.org.tw'],
   uch: ['www.uch-movies.tw'],
   chiayi: ['www.3d-movies.tw'],
@@ -110,10 +110,10 @@ function official(value, source, image = false) {
   if (!validText(value, 2048) || !Object.hasOwn(hosts, source)) return false;
   try {
     const url = new URL(value);
-    const [website, cdn] = hosts[source];
+    const [website, cdn, shop] = hosts[source];
     const decoded = decodeURIComponent(value);
     return value.startsWith('https://' + url.hostname + '/') &&
-      (url.hostname === website || (image && url.hostname === cdn)) &&
+      ([website, shop].includes(url.hostname) || (image && url.hostname === cdn)) &&
       !/\s/u.test(value) && !decoded.includes('\\') &&
       validText(decoded, 2048);
   } catch {
@@ -395,6 +395,7 @@ function showSources() {
     const last = s.lastSuccessAt ? '上次完整更新 ' + taipei(s.lastSuccessAt) : '尚無完整更新紀錄';
     const manual = snapshot.events.filter(e => e.source === s.id && e.origin === 'verified').length;
     const note = (manual ? '，其中 ' + manual + ' 筆人工核對' : '') + (s.id === 'taipei' ? '，排程僅比對圖文清單' : '') +
+      (s.id === 'mld' ? '，排程僅比對官方商店的特別場，一般特典請看官網' : '') +
       (s.status === 'stopped' ? '，請直接查看官網' : '');
     item.append(label, record, element('small', last + note));
     list.append(item);
@@ -942,6 +943,8 @@ const reviewed = new Map([
   ['mld-1301', ['飢餓遊戲：黎明收割', 'A3抽籤日角色款海報', ['抽籤日角色款 A3 海報（圖 1）', '抽籤日角色款 A3 海報（圖 2）'],
     'https://mldcinema.com.tw/Upload/CMA/Act/2026121616100267.jpg', 1920, 1080, [915, 99, 454, 645], [1393, 99, 455, 645]]],
   ['mld-1303', ['暴雪', 'A3故事版原文海報', null, 'https://mldcinema.com.tw/Upload/CMA/Act/2026121616370141.jpg', 1200, 1200, [400, 251, 400, 566]]],
+  ['mld-shop-linda-2027', ['琳達！琳達！', '追尋之路 A3 海報', null,
+    'https://shoplineimg.com/58a51cc859d524172900036d/6b29ed6d5e1d23000f45d32f/2000x.png', 2000, 2500, [451, 534, 1099, 1546]]],
   ['mld-1306', ['黑球', '妮妮款A3海報', null, 'https://mldcinema.com.tw/Upload/CMA/Act/2026121616393031.jpg', 2250, 2812, [607, 510, 1036, 1453]]],
   ['spot-26ca298da42496fa', ['南國再見，南國', '侯導題字・火車版 工藝特典海報', ['侯導題字・火車版 典藏工藝 A3 海報'],
     'https://www.spot-hs.org.tw/anniversary/anniversary2026/pic002.jpg', 1240, 354, [923, 126, 310, 219]]],

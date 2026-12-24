@@ -38,5 +38,28 @@
     "imageKind": "announcement",
     "checkedAt": "2026-12-24T18:59:07Z",
     "origin": "verified"
+  },
+  {
+    "id": "mld-shop-linda-2027",
+    "source": "mld",
+    "movie": "琳達！琳達！",
+    "gift": "追尋之路 A3 海報",
+    "week": null,
+    "start": "2026-12-31",
+    "end": "2027-01-01",
+    "dates": [
+      "2026-12-31",
+      "2027-01-01"
+    ],
+    "venues": [
+      "MLD 台鋁影城"
+    ],
+    "sessions": "跨年特別場，12/31 20:30、1/1 14:00",
+    "description": "購買跨年特別場票 1 張可兌換海報 1 張，僅限線上購票，全票 300 元、愛心票與敬老票 150 元，每筆限購 4 張，特典於開演前一小時報到劃位時發放，片商券及影城免費兌換券不適用",
+    "url": "https://shop.mld.com.tw/products/%E3%80%8A%E7%90%B3%E9%81%94%EF%BC%81%E7%90%B3%E9%81%94%EF%BC%81%E3%80%8B-%E8%B7%A8%E5%B9%B4%E5%A0%B4",
+    "image": "https://shoplineimg.com/58a51cc859d524172900036d/6b29ed6d5e1d23000f45d32f/2000x.png",
+    "imageKind": "announcement",
+    "checkedAt": "2026-12-24T19:21:23Z",
+    "origin": "verified"
   }
 ]

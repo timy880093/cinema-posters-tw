@@ -14,27 +14,34 @@
 | in89 | [in89 豪華影城](https://www.in89cinemax.com/) | 分館活動及電影特別場，區分館別與場次，動態內容無法確認時標記 |
 | venice | [威尼斯影城](https://www.venice-cinemas.com.tw/news.php?PID=2) | 最新活動與週次詳情，部分環境回 403 |
 | spot | [光點華山電影館](https://www.spot-hs.org.tw/news/events.html) | 館內活動及首頁連結的專題頁，個別日期與套票分開 |
-| mld | [MLD 台鋁影城](https://mldcinema.com.tw/topicList.php) | 主題活動中的明示海報方案，核對實際圖檔與領取規則，不取版面占位圖 |
+| mld | [MLD 台鋁影城](https://mldcinema.com.tw/topicList.php) | 官網不回應雲端主機，排程改比對[官方商店](#台鋁官方商店)的影城活動，官網一般特典由人工補充 |
 | taipei | [光點台北](https://www.spot.org.tw/news_events/news.html) | 影城活動與圖文公告，購票特典與套票分列，純圖片內容需人工核對 |
 
 ## 停止同步的影城
 
-2026/12/25 查核，以下 6 家的官網無法由雲端排程讀取，各試過至少 5 種管道仍無法穩定取得海報公告，已停止每小時讀取。網站標示「已停止同步」並保留官網連結，已核對的活動依原期限顯示，新活動只能人工補充
+2026/12/25 查核，以下 5 家的官網無法由雲端排程讀取，各試過至少 5 種管道仍無法穩定取得海報公告，已停止每小時讀取。網站標示「已停止同步」並保留官網連結，已核對的活動依原期限顯示，新活動只能人工補充
 
 | 影城 | 官網對排程的反應 | 其他管道與結果 |
 | --- | --- | --- |
 | 威秀 | HTTP 403，本機也相同 | 購票子網域 403，爆米花官方商城與 LINE 官方帳號頁沒有海報公告，YouTube 頻道只有影片標題、沒有領取條件，社群平台與媒體見下方 |
 | 威尼斯 | Cloudflare 驗證頁，本機也相同 | [官方 YouTube 頻道](https://www.youtube.com/channel/UCCYAuPVqX0mDmMrdPDVw8_w)只有 2021 年的影廳宣傳片，[開眼電影網](https://www.atmovies.com.tw/showtime/t03303/a03/)只有場次，[NOWnews](https://www.nownews.com/news/6901103) 與[網路溫度計](https://dailyview.tw/popular/detail/33598)的各影城特典整理都未提及該館，桃園市政府新聞頁拒絕自動讀取（HTTP 428），未找到 LINE 官方帳號，社群平台見下方 |
-| 美麗新 | HTTP 403，台灣本機可讀 | 開眼電影網只有場次，未找到 LINE 官方帳號頁及 YouTube 頻道，社群平台與媒體見下方 |
+| 美麗新 | HTTP 403，台灣本機可讀 | 另一官方網域 miranewcinemas.com.tw 轉回同一網站，[LINE 官方帳號頁](https://page.line.me/rpm0103a)、[Google Play](https://play.google.com/store/apps/details?id=tw.com.mobimedia.miramar) 與 [App Store](https://apps.apple.com/tw/app/id581548701) 頁都沒有海報公告，[開眼電影網](https://www.atmovies.com.tw/showtime/t02d06/a02/)只有場次，[NOWnews](https://www.nownews.com/news/6901103) 與[網路溫度計](https://dailyview.tw/popular/detail/33598)的特典整理未提及該館，社群平台見下方 |
 | 美麗華 | 導向購票等候室，本機也相同 | 商場官網首頁只回傳沒有影城資訊的防爬蟲頁，開眼電影網只有場次，App Store 頁沒有海報公告，未找到 LINE 官方帳號頁及 YouTube 頻道，社群平台與媒體見下方 |
 | 新光 | TCP 連線逾時，台灣本機可讀 | 官方圖片主機 403，LINE 官方帳號頁與 YouTube 頻道沒有海報公告，社群平台與媒體見下方 |
-| 台鋁 | TCP 連線逾時，台灣本機可讀 | 台鋁商場官網沒有影城海報公告，LINE 只有加入好友頁，未找到 YouTube 頻道，社群平台與媒體見下方 |
 
 - Facebook、Instagram、Threads 的 robots.txt 明文禁止未經許可的自動蒐集，LINE VOOM 對一般爬蟲全面禁止，都不使用
 - 媒體整理文逐片撰寫，沒有涵蓋各館的固定清單，也不符合只收官方公告的原則
 - 恢復條件是官網重新開放或影城同意讀取，確認後移除 `posters/registry.py` 中該館的 `stopped=True`
 
-美麗華與其他 5 家不同，並非拒絕讀取。12/23 雲端仍可完整讀取，之後訪客一律先進購票等候室。排程不代為排隊，以免占用購票名額，等候室關閉後即可恢復同步
+美麗華與其他 4 家不同，並非拒絕讀取。12/23 雲端仍可完整讀取，之後訪客一律先進購票等候室。排程不代為排隊，以免占用購票名額，等候室關閉後即可恢復同步
+
+## 台鋁官方商店
+
+台鋁影城官網對 GitHub 雲端主機的 TCP 連線逾時，2026/12/25 查得台鋁[官方商店](https://shop.mld.com.tw/)的「市集／影城活動報名」分類會刊登附海報的特別場，雲端可讀，robots.txt 允許並要求間隔 5 秒
+
+- 海報款名與兌換條件寫在商品圖上，排程每小時比對商品名稱、連結與圖片，與 `verified/mld.json` 吻合才算完整讀取。出現新活動、換圖或提前下架時回報失敗，需看圖後以 PR 更新，市集攤位報名不列入
+- 只涵蓋商店販售的特別場。影城官網的一般購票特典不在比對範圍，仍需人工從[官網](https://mldcinema.com.tw/topicList.php)核對補充，來源狀態不代表官網特典已全部收錄
+- 商品說明文字改動而圖片不變時無法由此比對識別
 
 ## 斗六與嘉義
 
