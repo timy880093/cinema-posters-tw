@@ -1035,6 +1035,8 @@ const reviewed = new Map([
     'https://www.unicornpopcorn.com.tw/ForVsWeb/upload/event/event_20261221003.JPG', 430, 572, [90, 336, 122, 174], [218, 336, 122, 174]]],
   ['vieshow-4210', ['沙丘：第三部', '厄莉婭、荃妮與命運對峙 A3 海報共 3 張', ['厄莉婭 A3 海報', '命運對峙 A3 海報', '荃妮 A3 海報'],
     'https://www.unicornpopcorn.com.tw/ForVsWeb/upload/event/event_20261221005.JPG', 430, 572, [27, 350, 120, 169], [155, 350, 119, 169], [283, 350, 120, 169]]],
+  ['vieshow-4215', ['五月天 5525 大電影：昨日重現', '前導視覺 A3 海報', null,
+    'https://www.unicornpopcorn.com.tw/ForVsWeb/upload/event/event_20261224004.jpg', 430, 572, [68, 321, 125, 177]]],
 ]);
 
 load();
