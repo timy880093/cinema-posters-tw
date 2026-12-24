@@ -56,6 +56,7 @@
 ## 模組交接
 
 - `posters/registry.py` 維護每一來源的 `id`、`name`、`url`、准許連線主機與圖片主機，見 [來源](SOURCES.md)
+- 來源設有 `channel` 時改讀該官方入口，由 `posters/sources/<id>_channel.py` 解析，原官網仍用於公告連結與人工核對
 - `posters/sources/<id>.py` 各提供 `collect(fetch, today)`，`fetch(url)` 只傳回已驗證官網的文字，失敗丟出例外，`today` 是台北的 Python date
 - 回傳二元組 `(events, complete)`，每筆為上述字典，管線補上 `source`、`checkedAt`、`origin`，`id` 含來源前綴，以小寫英數和連字號組成
 - 確認列表結構正常且無海報才回 `([], True)`，部分詳情失敗且已有可信資料可回 `(events, False)`，無法辨識頁面、來源受阻或無有效局部結果要丟出例外

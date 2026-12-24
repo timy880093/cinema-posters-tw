@@ -44,7 +44,8 @@ def check_url(source: Source, url: str, *, image: bool = False) -> None:
     require("\\" not in decoded and not NON_TEXT.search(decoded), "網址含不合法字元")
     parts = urlsplit(url)
     # 以完整 authority 比對，同時拒絕帳密、非預期連接埠、尾點及相似子網域
-    allowed = parts.netloc == source.host or (image and parts.netloc in source.image_hosts)
+    websites = {source.host, urlsplit(source.channel or source.url).netloc}
+    allowed = parts.netloc in websites or (image and parts.netloc in source.image_hosts)
     require(parts.scheme == "https" and allowed, "網址不在此影城的 HTTPS 名單")
 
 

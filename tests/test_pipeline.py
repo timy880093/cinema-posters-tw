@@ -138,14 +138,14 @@ class PipelineTests(unittest.TestCase):
 
     def test_stopped_source_is_not_read_and_keeps_known_events(self):
         before = self.run_round()
-        self.answers["mld"] = ([activity("mld-new")], True)
-        before["events"].append(activity("mld-old", source="mld", origin="automatic", checkedAt=TIME))
-        report(before, "mld").update(count=1, status="error", lastSuccessAt=TIME)
+        self.answers["venice"] = ([activity("venice-new")], True)
+        before["events"].append(activity("venice-old", source="venice", origin="automatic", checkedAt=TIME))
+        report(before, "venice").update(count=1, status="error", lastSuccessAt=TIME)
         self.now.return_value = LATER
         after = self.run_round(before)
-        self.assertEqual({e["id"] for e in after["events"]}, {"spot-first", "mld-old"})
-        self.assertEqual(report(after, "mld")["status"], "stopped")
-        self.assertEqual(report(after, "mld")["lastSuccessAt"], TIME)
+        self.assertEqual({e["id"] for e in after["events"]}, {"spot-first", "venice-old"})
+        self.assertEqual(report(after, "venice")["status"], "stopped")
+        self.assertEqual(report(after, "venice")["lastSuccessAt"], TIME)
         # 停止同步的影城不能讓其他影城全數失敗時仍被當成有更新
         self.answers.clear()
         with self.assertRaisesRegex(ValueError, "所有來源皆失敗"):
