@@ -24,7 +24,7 @@
 | 影城 | 官網對排程的反應 | 其他管道與結果 |
 | --- | --- | --- |
 | 威秀 | HTTP 403，本機也相同 | 購票子網域 403，爆米花官方商城與 LINE 官方帳號頁沒有海報公告，YouTube 頻道只有影片標題、沒有領取條件，社群平台與媒體見下方 |
-| 威尼斯 | Cloudflare 驗證頁，本機也相同 | 開眼電影網只有場次，未找到可讀的 LINE 官方帳號頁及 YouTube 頻道，社群平台與媒體見下方，查到的媒體整理文未提及該館 |
+| 威尼斯 | Cloudflare 驗證頁，本機也相同 | [官方 YouTube 頻道](https://www.youtube.com/channel/UCCYAuPVqX0mDmMrdPDVw8_w)只有 2021 年的影廳宣傳片，[開眼電影網](https://www.atmovies.com.tw/showtime/t03303/a03/)只有場次，[NOWnews](https://www.nownews.com/news/6901103) 與[網路溫度計](https://dailyview.tw/popular/detail/33598)的各影城特典整理都未提及該館，桃園市政府新聞頁拒絕自動讀取（HTTP 428），未找到 LINE 官方帳號，社群平台見下方 |
 | 美麗新 | HTTP 403，台灣本機可讀 | 開眼電影網只有場次，未找到 LINE 官方帳號頁及 YouTube 頻道，社群平台與媒體見下方 |
 | 美麗華 | 導向購票等候室，本機也相同 | 商場官網首頁只回傳沒有影城資訊的防爬蟲頁，開眼電影網只有場次，App Store 頁沒有海報公告，未找到 LINE 官方帳號頁及 YouTube 頻道，社群平台與媒體見下方 |
 | 新光 | TCP 連線逾時，台灣本機可讀 | 官方圖片主機 403，LINE 官方帳號頁與 YouTube 頻道沒有海報公告，社群平台與媒體見下方 |
