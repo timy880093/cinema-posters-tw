@@ -266,6 +266,7 @@ class DeliveryTests(unittest.TestCase):
         for s in latest["sources"]:
             s["status"] = "error"
             s["lastSuccessAt"] = None
+        latest["sources"][0]["status"] = "stopped"
         Path("incoming/data.json").write_text(json.dumps(latest))
         with self.assertRaisesRegex(ValueError, "全敗"):
             release.write()

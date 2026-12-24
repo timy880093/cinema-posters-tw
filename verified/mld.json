@@ -1,0 +1,42 @@
+[
+  {
+    "id": "mld-1307",
+    "source": "mld",
+    "movie": "沙丘：第三部",
+    "gift": "司凱特利特典海報",
+    "week": null,
+    "start": "2026-12-29",
+    "end": "2027-01-04",
+    "dates": [],
+    "venues": [
+      "MLD 台鋁影城"
+    ],
+    "sessions": null,
+    "description": "購買本片電影票 1 張可領海報 1 張，送完為止，電影交換券、電影預售票適用，團劃、包廳、影城免費兌換券及特殊活動票券不適用",
+    "url": "https://mldcinema.com.tw/eventContent.php?MN=1307",
+    "image": "https://mldcinema.com.tw/Upload/CMA/Act/2026122209540133.jpg",
+    "imageKind": "announcement",
+    "checkedAt": "2026-12-24T18:59:07Z",
+    "origin": "verified"
+  },
+  {
+    "id": "mld-1309",
+    "source": "mld",
+    "movie": "時薪三百圓的死神",
+    "gift": "見習死神版主視覺 A3 海報",
+    "week": null,
+    "start": "2026-12-24",
+    "end": "2026-12-31",
+    "dates": [],
+    "venues": [
+      "MLD 台鋁影城"
+    ],
+    "sessions": null,
+    "description": "購買本片電影票 1 張可領海報 1 張，送完為止，電影交換券、電影預售票適用，團劃、包廳、影城免費兌換券及特殊活動票券不適用",
+    "url": "https://mldcinema.com.tw/eventContent.php?MN=1309",
+    "image": "https://mldcinema.com.tw/Upload/CMA/Act/2026122209551204.jpg",
+    "imageKind": "announcement",
+    "checkedAt": "2026-12-24T18:59:07Z",
+    "origin": "verified"
+  }
+]

@@ -138,7 +138,7 @@ function validate(data) {
   const seen = new Set();
   for (const source of data.sources) {
     if (!Object.hasOwn(hosts, source.id) || seen.has(source.id) || !validText(source.name, 60) ||
-        !['ok', 'partial', 'error'].includes(source.status) ||
+        !['ok', 'partial', 'error', 'stopped'].includes(source.status) ||
         !(source.lastSuccessAt === null && source.status !== 'ok' || validTime(source.lastSuccessAt)) ||
         !Number.isInteger(source.count) || source.count < 0 || source.count > 256) throw new Error('影城資料錯誤');
     seen.add(source.id);
@@ -360,6 +360,7 @@ function sortedEvents(words, filtered) {
 }
 
 function sourceState(s) {
+  if (s.status === 'stopped') return '已停止同步';
   if (s.status === 'error') return '更新失敗';
   if (s.status === 'partial') return '部分更新';
   if (delayed(s.lastSuccessAt)) return '更新延遲';
@@ -393,7 +394,8 @@ function showSources() {
     const record = element('span', status + '，收錄 ' + s.count + ' 筆', status === '已更新' ? '' : 'warning');
     const last = s.lastSuccessAt ? '上次完整更新 ' + taipei(s.lastSuccessAt) : '尚無完整更新紀錄';
     const manual = snapshot.events.filter(e => e.source === s.id && e.origin === 'verified').length;
-    const note = (manual ? '，其中 ' + manual + ' 筆人工核對' : '') + (s.id === 'taipei' ? '，排程僅比對圖文清單' : '');
+    const note = (manual ? '，其中 ' + manual + ' 筆人工核對' : '') + (s.id === 'taipei' ? '，排程僅比對圖文清單' : '') +
+      (s.status === 'stopped' ? '，請直接查看官網' : '');
     item.append(label, record, element('small', last + note));
     list.append(item);
   }
@@ -404,7 +406,7 @@ function refreshTime() {
   const stale = delayed(snapshot.generatedAt);
   $('#stale').hidden = !stale;
   $('#updated').textContent = taipei(snapshot.generatedAt).slice(5) + ' 更新';
-  const count = snapshot.sources.filter(s => sourceState(s) !== '已更新').length;
+  const count = snapshot.sources.filter(s => !['已更新', '已停止同步'].includes(sourceState(s))).length;
   $('#sources-label').textContent = count ? count + ' 家影城待更新' : '資料來源';
   $('#status').classList.toggle('delayed', !!count);
   if (today !== localDay() && !$('dialog[open]')) {
@@ -937,12 +939,9 @@ const reviewed = new Map([
   ['chiayi-f96f6b559958abab', ['Jim Queen：肌情四射', 'JIM QUEEN：肌情四射 - 辣寶貝集結款A3海報', null,
     'https://www.3d-movies.tw/upload/other/1211 肌情四射.jpg', 1080, 1080, [390, 542, 303, 427]]],
   ['mld-1299', ['悲傷熱帶', 'A3國際版原文海報', null, 'https://mldcinema.com.tw/Upload/CMA/Act/2026121616085229.jpg', 1920, 1080, [71, 44, 551, 780]]],
-  ['mld-1300', ['泡泡糖女孩', '鹿特丹影展特別版 A3尺寸海報', null,
-    'https://mldcinema.com.tw/Upload/CMA/Act/2026121616092915.jpg', 3996, 2160, [2395, 835, 719, 1018]]],
   ['mld-1301', ['飢餓遊戲：黎明收割', 'A3抽籤日角色款海報', ['抽籤日角色款 A3 海報（圖 1）', '抽籤日角色款 A3 海報（圖 2）'],
     'https://mldcinema.com.tw/Upload/CMA/Act/2026121616100267.jpg', 1920, 1080, [915, 99, 454, 645], [1393, 99, 455, 645]]],
   ['mld-1303', ['暴雪', 'A3故事版原文海報', null, 'https://mldcinema.com.tw/Upload/CMA/Act/2026121616370141.jpg', 1200, 1200, [400, 251, 400, 566]]],
-  ['mld-1305', ['我就是洛基', '限量A3海報', null, 'https://mldcinema.com.tw/Upload/CMA/Act/2026121616390048.jpg', 1920, 1080, [1169, 86, 641, 906]]],
   ['mld-1306', ['黑球', '妮妮款A3海報', null, 'https://mldcinema.com.tw/Upload/CMA/Act/2026121616393031.jpg', 2250, 2812, [607, 510, 1036, 1453]]],
   ['spot-26ca298da42496fa', ['南國再見，南國', '侯導題字・火車版 工藝特典海報', ['侯導題字・火車版 典藏工藝 A3 海報'],
     'https://www.spot-hs.org.tw/anniversary/anniversary2026/pic002.jpg', 1240, 354, [923, 126, 310, 219]]],
@@ -962,8 +961,6 @@ const reviewed = new Map([
     'https://www.spot-hs.org.tw/news/images/202612/events20261234.jpg', 800, 800, [103, 331, 233, 331, 10]]],
   ['spot-poster-20261237', ['跑趴男孩', '聖誕場限定海報 1 張', null,
     'https://www.spot-hs.org.tw/news/images/202612/events20261237.jpg', 800, 1000, [455, 498, 260, 367]]],
-  ['taipei-2026-flowers', ['海上花', '典藏工藝 A3 海報', ['典藏工藝 A3 海報'],
-    'https://www.spot.org.tw/news_events/images/2026_11_new13.jpg', 595, 744, [176, 105, 239, 338]]],
   ['taipei-2026-honey-main', ['蜂蜜幸運草', '主視覺款 A3 紀念海報', null,
     'https://www.spot.org.tw/news_events/images/2026_12_new18.jpg', 595, 595, [68, 289, 148, 211, 6.2]]],
   ['taipei-2026-honey-yu', ['蜂蜜幸運草', '小優款 A3 紀念海報', null,

@@ -37,12 +37,16 @@ def _venue_dates(lines):
             raise ValueError("秀泰分館日期格式不明")
         for site in re.split(r"[、，,]", sites):
             venue = site.strip()
-            if not venue or venue in mapped or re.search(r":|待定|待確認|另行公告", venue):
-                raise ValueError("秀泰分館不明或重複")
-            mapped[venue] = days.strip()
+            if not venue or re.search(r":|待定|待確認|另行公告", venue):
+                raise ValueError("秀泰分館不明")
+            # 同館可分列於不同日期，重複列出同一天則無法確定規則
+            listed = [*mapped.get(venue, []), *(day.strip() for day in days.split("、"))]
+            if len({re.sub(r"\s*[（(].*", "", day) for day in listed}) != len(listed):
+                raise ValueError("秀泰分館日期重複")
+            mapped[venue] = listed
     if not mapped:
         raise ValueError("秀泰分館日期空白")
-    return mapped, True
+    return {venue: "、".join(listed) for venue, listed in mapped.items()}, True
 
 
 def _posters(content, formats, session):

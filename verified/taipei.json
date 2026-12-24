@@ -120,26 +120,6 @@
     "origin": "verified"
   },
   {
-    "id": "taipei-2026-flowers",
-    "source": "taipei",
-    "movie": "海上花",
-    "gift": "典藏工藝 A3 海報",
-    "week": null,
-    "start": null,
-    "end": null,
-    "dates": [],
-    "venues": [
-      "光點台北"
-    ],
-    "sessions": "限典藏工藝海報單人套票",
-    "description": "於光點台北售票櫃檯購買 350 元套票，含電影票、海報各一張，實際適用日期與剩餘數量請洽現場",
-    "url": "https://www.spot.org.tw/news_events/news.html#gift",
-    "image": "https://www.spot.org.tw/news_events/images/2026_11_new13.jpg",
-    "imageKind": "announcement",
-    "checkedAt": "2026-12-21T14:50:15Z",
-    "origin": "verified"
-  },
-  {
     "id": "taipei-2026-mambo",
     "source": "taipei",
     "movie": "千禧曼波",

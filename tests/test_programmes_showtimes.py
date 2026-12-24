@@ -178,6 +178,15 @@ class ShowtimesTest(unittest.TestCase):
             self.assertIn("2D", item["sessions"])
             self.assertIn("開賣 12/21", item["description"])
 
+    def test_same_venue_on_separate_date_rows(self):
+        events, complete = self.collect(MAPPED.replace("🔺12/22 (二)：文心秀泰、甲館",
+                                                       "🔺12/26 (六)：大巨蛋秀泰、甲館"))
+        self.assertTrue(complete)
+        sites = {e["venues"][0]: e for e in events}
+        self.assertEqual(len(events), 2)
+        self.assertEqual(sites["大巨蛋秀泰"]["dates"], ["2026-12-22", "2026-12-25", "2026-12-26"])
+        self.assertEqual(sites["甲館"]["start"], "2026-12-26")
+
     def test_venue_rows_unknown_year_and_invalid_assignments(self):
         events, _ = self.collect(MAPPED.replace("2026-12-31", "2027-01-01"))
         self.assertEqual(len(events), 3)
