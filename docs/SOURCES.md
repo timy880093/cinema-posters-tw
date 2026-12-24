@@ -129,6 +129,7 @@
 
 - 2026/12/22 依片名與版本核對[秀泰一般場片介](https://www.showtimes.com.tw/programs/12970/)、[光點華山](https://www.spot-hs.org.tw/movie/nowplaying.html)、[光點台北](https://www.spot.org.tw/movies/201404/movies201404.html)、[嘉年華](https://www.3d-movies.tw/movie.aspx?getId=6102839F3F21BC4B&page=2)與[台鋁](https://mldcinema.com.tw/movieList.php)的電影海報，僅供辨識電影，不據此推定贈品或參與影城
 - 秀泰特別場的片介圖可能是活動宣傳圖，改用一般場的電影海報。《哥吉拉-0.0》黑白版分開核圖，《神隱少女》本次上映的海報明載 25 週年
+- 2026/12/25 依片名核對[國賓片單](https://www.ambassador.com.tw/home/MovieList?Type=0)的《五月天 5525 大電影：昨日重現》電影海報，只作封面
 - [光點華山館慶](https://www.spot-hs.org.tw/anniversary/anniversary2026.html)的四片合圖僅取各自核過的海報範圍。網址、片名或原圖尺寸不符即停用。《即使媽媽已經不在了》目前只見搶先場活動圖，保留缺圖提示
 
 ## 海報圖樣查核
