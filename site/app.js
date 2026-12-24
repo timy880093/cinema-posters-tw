@@ -2,6 +2,44 @@
 'use strict';
 
 const $ = selector => document.querySelector(selector);
+
+function setupTheme() {
+  const button = $('#theme');
+  const system = matchMedia('(prefers-color-scheme: dark)');
+  const key = 'cinema-posters-theme';
+  let preference;
+  try {
+    const saved = localStorage.getItem(key);
+    if (saved === 'dark' || saved === 'light') preference = saved;
+  } catch {
+    // 瀏覽器禁止儲存時，仍可在本頁切換
+  }
+  function apply() {
+    const dark = preference ? preference === 'dark' : system.matches;
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    button.title = dark ? '切換至淺色模式' : '切換至深色模式';
+    button.setAttribute('aria-label', button.title);
+    button.querySelector('use').setAttribute('href', dark ? '#sun' : '#moon');
+  }
+  button.onclick = () => {
+    const dark = document.documentElement.dataset.theme !== 'dark';
+    // 切回系統目前的配色時，恢復自動跟隨
+    preference = dark === system.matches ? null : dark ? 'dark' : 'light';
+    apply();
+    try {
+      if (preference) localStorage.setItem(key, preference);
+      else localStorage.removeItem(key);
+    } catch {
+      // 保留本頁選擇
+    }
+  };
+  system.addEventListener('change', apply);
+  apply();
+  button.hidden = false;
+}
+
+setupTheme();
+
 const hosts = {
   broadway: ['www.broadway-cineplex.com.tw'],
   vieshow: ['www.vscinemas.com.tw', 'www.unicornpopcorn.com.tw'],
@@ -30,11 +68,15 @@ const fold = value => value.normalize('NFKC').toLowerCase().replaceAll('臺', '�
 const query = $('#query');
 const cinema = $('#cinema-filter');
 const date = $('#date-filter');
+const filmDialog = $('#film');
+const offers = $('#film .offers');
 const detail = $('#detail');
 const refresh = $('#refresh');
 const staleMessage = $('#stale-message');
 const warning = staleMessage.textContent;
 const prompt = $('#prompt');
+const results = $('#events');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const sources = new Map();
 let snapshot;
 let posters;
@@ -205,6 +247,29 @@ function film(e) {
 
 const title = e => groupKey(film(e));
 
+// 以完整片單選封面，篩選影城或贈品款式時不換圖
+function movieCovers(events) {
+  const covers = new Map();
+  for (const [name, source, url] of filmPosters) {
+    if (official(url, source, true)) covers.set(groupKey(name), {source, url});
+  }
+  for (const e of events) {
+    const key = title(e);
+    if (covers.has(key) || e.imageKind !== 'movie' || !official(e.image, e.source, true)) continue;
+    // 秀泰特別場的片介可能使用活動版宣傳圖
+    if (e.source === 'showtimes' && /^[^，\s]+場(?:，|$)/.test(e.sessions)) continue;
+    if (e.source === 'spot' && e.image.includes('/anniversary/')) {
+      const rect = anniversaryCovers.get(e.movie);
+      if (rect && e.image === 'https://www.spot-hs.org.tw/anniversary/anniversary2026/pic005.jpg') {
+        covers.set(key, {source: e.source, url: e.image, width: 1240, height: 436, rect});
+      }
+    } else {
+      covers.set(key, {source: e.source, url: e.image});
+    }
+  }
+  return covers;
+}
+
 function posterNames(e) {
   const pair = e.description.match(/含([^、，,]{1,16})、([^、，,]{1,16})兩款特典各乙張/);
   if (e.source === 'spot' && pair && e.gift === 'A3海報1組2張') return [pair[1] + ' A3 海報', pair[2] + ' A3 海報'];
@@ -239,11 +304,12 @@ function designs(e) {
                !e.image.includes('/anniversary/') && !(e.source === 'spot' && e.sessions === '一般場次特典套票')) {
       art = {url: e.image, source: e.source};
     }
-    return {...e, name, key, art, unnamed, multiple: names.length > 1, showGift: names.length > 1 || raw !== name, index};
+    return {...e, name, key, art, unnamed, multiple: names.length > 1, showGift: names.length > 1 || raw !== name};
   });
 }
 
 function catalogue(events) {
+  const covers = movieCovers(events);
   const items = events.flatMap(designs);
   // 篩選只改變可查的活動，同款仍可看其他影城已核對的圖樣，圖下標明出處
   const pictures = new Map();
@@ -256,7 +322,10 @@ function catalogue(events) {
       pictures.set(key, art);
     }
   }
-  for (const item of items) item.art = pictures.get(item.key);
+  for (const item of items) {
+    item.cover = covers.get(title(item));
+    item.art = pictures.get(item.key);
+  }
   return items;
 }
 
@@ -274,7 +343,7 @@ function groupBy(entries, key) {
 function sortedEvents(words, filtered) {
   const entries = posters.filter(e => matches(e, words)).sort(order);
   if (filtered) return entries;
-  const candidates = entries.filter(e => (e.dates.length || (e.start && e.end)) && e.art);
+  const candidates = entries.filter(e => (e.dates.length || (e.start && e.end)) && e.cover);
   let [vieshow, showtimes] = preferred.map(id => candidates.find(e => e.source === id));
   if (vieshow && showtimes && title(vieshow) === title(showtimes)) {
     const other = candidates.filter(e => title(e) !== title(vieshow));
@@ -298,6 +367,9 @@ function sourceState(s) {
 }
 
 function openDialog(dialog) {
+  if (!$('dialog[open]')) {
+    document.body.style.setProperty('--scrollbar', innerWidth - document.documentElement.clientWidth + 'px');
+  }
   dialog.showModal();
   dialog.querySelector('.dialog-content').scrollTo(0, 0);
 }
@@ -469,7 +541,6 @@ function offer(e) {
   open.setAttribute('aria-haspopup', 'dialog');
   open.append(element('span', '查看' + e.movie + '，' + e.name + '，', 'accessible'));
   open.dataset.eventId = e.id;
-  open.dataset.variant = String(e.index);
   open.onclick = () => showDetail(e);
   const meta = element('span', name, 'meta');
   if (e.week) meta.append(element('strong', '第 ' + e.week + ' 週'));
@@ -496,44 +567,126 @@ function posterGroup(entries, id) {
   return group;
 }
 
-function movieRow(entries, index, expanded) {
+// 以封面或清單列的可見範圍為起點，卡片開關共用同一段路徑
+function cardFrames(origin) {
+  const rect = origin.getBoundingClientRect();
+  const card = filmDialog.getBoundingClientRect();
+  const x = rect.left + rect.width / 2 - (card.left + card.width / 2);
+  const y = (Math.max(0, rect.top) + Math.min(innerHeight, rect.bottom)) / 2 - (card.top + card.height / 2);
+  const scale = Math.min(.65, rect.width / card.width, rect.height / card.height);
+  return [
+    {transform: `translate(${x}px, ${y}px) scale(${scale})`, opacity: 0},
+    {transform: 'translate(0, 0) scale(1)', opacity: 1},
+  ];
+}
+
+// 沙粒只吹一陣就停，不持續播放，減少動態時完全不畫
+function wind(box) {
+  const canvas = element('canvas', '', 'wind');
+  canvas.setAttribute('aria-hidden', 'true');
+  const pen = canvas.getContext('2d');
+  box.prepend(canvas);
+  let grains = [], left = 0, frame = 0, last;
+  function draw(now) {
+    const step = Math.min(50, now - (last ?? now));
+    const {clientWidth: width, clientHeight: height} = canvas;
+    last = now;
+    left -= step;
+    if (left > 0 && grains.length < Math.min(70, width / 12)) {
+      grains.push({x: Math.random() * width, y: height * (.62 + Math.random() * .34), age: 0,
+        life: 900 + Math.random() * 1300, speed: .04 + Math.random() * .1, size: .5 + Math.random() * .7});
+    }
+    // 視窗可能剛縮小，依畫布實際大小清除才不會殘留
+    const scale = pen.getTransform().a;
+    pen.clearRect(0, 0, canvas.width / scale, canvas.height / scale);
+    grains = grains.filter(g => g.age + step < g.life);
+    for (const g of grains) {
+      g.age += step;
+      g.x += g.speed * step;
+      g.y -= Math.sin(g.age / 260) * g.speed * step * .22 + step * .004;
+      pen.globalAlpha = Math.sin(g.age / g.life * Math.PI) * .75;
+      pen.fillRect(g.x, g.y, g.size * (1 + g.speed * 9), g.size);
+    }
+    frame = left > 0 || grains.length ? requestAnimationFrame(draw) : 0;
+  }
+  return duration => {
+    if (reducedMotion.matches) return;
+    const width = Math.round(canvas.clientWidth * devicePixelRatio);
+    const height = Math.round(canvas.clientHeight * devicePixelRatio);
+    // 重設尺寸會清空畫布，大小相同就保留吹到一半的沙粒
+    if (canvas.width !== width || canvas.height !== height) Object.assign(canvas, {width, height});
+    pen.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+    pen.fillStyle = getComputedStyle(canvas).color;
+    left = Math.max(left, duration);
+    if (frame) return;
+    last = undefined;
+    frame = requestAnimationFrame(draw);
+  };
+}
+const breeze = wind($('header'));
+const filmBreeze = wind($('#film .dialog-head'));
+
+let cardMotion;
+function showFilm(toggle, entries, gifts) {
+  $('#film-title').textContent = toggle.textContent;
+  $('#film-count').textContent = gifts.length + ' 項海報特典';
+  const cover = entries[0].cover;
+  if (cover) $('#film-cover').append(thumbnail({art: cover}, 'card'));
+  if (entries.some(e => e.unnamed)) {
+    offers.append(element('p', '部分海報款名待確認，分開列出各筆公告'));
+  }
+  offers.append(...gifts.map((group, i) => posterGroup(group, 'gift-' + i)));
+  toggle.focus({preventScroll: true});
+  openDialog(filmDialog);
+  if (reducedMotion.matches) return;
+  filmBreeze(700);
+  const summary = toggle.closest('.summary');
+  const origin = results.classList.contains('wall') ? summary.querySelector('.thumb') : summary;
+  cardMotion = filmDialog.animate(cardFrames(origin), {duration: 280, easing: 'cubic-bezier(.2,.8,.22,1)'});
+}
+
+// close 事件會延後派發，須在下次開啟前同步清除舊內容
+function closeFilm() {
+  filmDialog.close();
+  cardMotion?.cancel();
+  cardMotion = undefined;
+  filmDialog.classList.remove('closing');
+  offers.inert = false;
+  for (const box of filmDialog.querySelectorAll('.art')) near.unobserve(box);
+  $('#film-cover').replaceChildren();
+  offers.replaceChildren();
+}
+
+function dismiss(dialog) {
+  if (dialog !== filmDialog) return dialog.close();
+  if (!cardMotion || reducedMotion.matches) return closeFilm();
+  if (dialog.classList.contains('closing')) return;
+  dialog.classList.add('closing');
+  dialog.querySelector('.close').focus({preventScroll: true});
+  offers.inert = true;
+  // 中途點背景時從當前進度倒放，直到縮回原位才解除背景鎖定
+  cardMotion.onfinish = closeFilm;
+  cardMotion.playbackRate = -1.5;
+  cardMotion.play();
+}
+
+function movieRow(entries, index) {
   const row = element('article');
   const summary = element('div', '', 'summary');
   const heading = element('h2');
   const toggle = element('button', film(entries[0]));
-  const offers = element('div', '', 'offers');
-  offers.id = 'offers-' + index;
   const gifts = groupBy([...entries].sort(order), e => e.key);
   toggle.dataset.movie = title(entries[0]);
-  toggle.setAttribute('aria-controls', offers.id);
-  function setExpanded(show) {
-    if (show && !offers.childElementCount) {
-      if (entries.some(e => e.unnamed)) {
-        offers.append(element('p', '部分海報款名待確認，分開列出各筆公告'));
-      }
-      offers.append(...gifts.map((group, i) => posterGroup(group, offers.id + '-' + i)));
-    }
-    offers.hidden = !show;
-    toggle.setAttribute('aria-expanded', String(show));
-  }
-  setExpanded(expanded.has(toggle.dataset.movie));
-  toggle.onclick = () => setExpanded(offers.hidden);
+  toggle.setAttribute('aria-haspopup', 'dialog');
+  toggle.setAttribute('aria-controls', filmDialog.id);
+  toggle.onclick = () => showFilm(toggle, entries, gifts);
   heading.append(toggle);
-  const info = element('div', '', 'movie-info');
-  const brands = [...new Set(entries.map(e => sources.get(e.source).name))];
-  const cinemas = element('p');
-  cinemas.id = 'cinemas-' + index;
-  cinemas.append(icon('cinema'), element('span', brands.join('、')));
-  const cover = entries.find(e => e.art) || entries[0];
-  const text = element('div');
-  text.append(heading, element('p', cover.name, 'cover-name'));
-  info.append(text, cinemas);
   const badge = element('span', gifts.length + ' 項海報', 'expand');
   badge.id = 'total-' + index;
   badge.append(icon('arrow'));
-  toggle.setAttribute('aria-describedby', cinemas.id + ' ' + badge.id);
-  summary.append(thumbnail(cover, 'card'), info, badge);
-  row.append(summary, offers);
+  toggle.setAttribute('aria-describedby', badge.id);
+  summary.append(thumbnail({art: entries[0].cover}, 'card'), heading, badge);
+  row.append(summary);
   return row;
 }
 
@@ -563,22 +716,18 @@ function render() {
   for (const button of $('#periods').children) {
     button.setAttribute('aria-pressed', String(!date.value && button.dataset.period === period));
   }
-  const focused = document.activeElement?.dataset;
+  const focused = document.activeElement?.dataset.movie;
   near.disconnect();
-  const results = $('#events');
-  const expanded = new Set([...results.querySelectorAll('[aria-expanded="true"]')].map(b => b.dataset.movie));
-  results.replaceChildren(...movies.map((group, index) => movieRow(group, index, expanded)));
-  if (focused?.eventId || focused?.movie) {
-    const key = focused.eventId ? 'eventId' : 'movie';
-    const target = [...results.querySelectorAll('button')].find(b => b.dataset[key] === focused[key] &&
-      b.dataset.variant === focused.variant);
+  results.replaceChildren(...movies.map(movieRow));
+  if (focused) {
+    const target = [...results.querySelectorAll('button')].find(b => b.dataset.movie === focused);
     (target || $('#count')).focus();
   }
   prompt.hidden = true;
   if (entries.length) return;
   if (filtered) {
     const source = sources.get(cinema.value);
-    const hint = source && sourceState(source) !== '已更新' ? '此影城' + sourceState(source) + '，可從資料來源查看原公告' :
+    const hint = source && sourceState(source) !== '已更新' ? '此影城' + sourceState(source) + '，可點頁首更新狀態查看原公告' :
       date.value ? '指定日期只列出官網已明載的適用日期' : '試試其他片名，或放寬影城與日期條件';
     message('找不到符合的活動', hint, '清除所有條件', reset);
   } else {
@@ -610,6 +759,10 @@ async function load() {
       staleMessage.textContent = '尚無較新資料，購票前請先向影城確認';
       return;
     }
+    // 手動更新期間仍可開啟電影，等使用者看完才一起替換資料與原本的焦點目標
+    while ($('dialog[open]')) {
+      await new Promise(resolve => document.addEventListener('close', resolve, {capture: true, once: true}));
+    }
     posters = catalogue(next.events);
     snapshot = next;
     const selected = cinema.value;
@@ -623,6 +776,7 @@ async function load() {
     if (sources.has(selected)) cinema.value = selected;
     if (first) {
       $('#filters').disabled = $('#status').disabled = false;
+      for (const button of document.querySelectorAll('#periods button, .switcher button')) button.disabled = false;
       setInterval(refreshTime, 60_000);
       document.addEventListener('visibilitychange', refreshTime);
     }
@@ -645,25 +799,90 @@ async function load() {
 }
 
 query.oninput = cinema.onchange = render;
+for (const button of document.querySelectorAll('.switcher button')) {
+  button.onclick = () => {
+    if (button.getAttribute('aria-pressed') === 'true') return;
+    const wall = button.id === 'as-wall';
+    $('#as-wall').setAttribute('aria-pressed', String(wall));
+    $('#as-list').setAttribute('aria-pressed', String(!wall));
+    results.classList.toggle('wall', wall);
+  };
+}
 date.onchange = () => {
   period = 'recent';
   render();
 };
 for (const button of $('#periods').children) {
   button.onclick = () => {
-    if (!snapshot) return;
     period = button.dataset.period;
     date.value = '';
     render();
+    breeze(900);
   };
 }
 refresh.onclick = load;
 $('#reset').onclick = reset;
 $('#status').onclick = showSources;
+$('#theme').addEventListener('click', () => breeze(1400));
+function onBackdrop(dialog, event) {
+  if (event.target !== dialog) return false;
+  const rect = dialog.getBoundingClientRect();
+  return event.clientX < rect.left || event.clientX > rect.right ||
+    event.clientY < rect.top || event.clientY > rect.bottom;
+}
+
 for (const dialog of document.querySelectorAll('dialog')) {
-  dialog.querySelector('.close').onclick = () => dialog.close();
+  dialog.querySelector('.close').onclick = () => dismiss(dialog);
+  // 按下和放開都在遮罩上才關閉，避免從卡片內拖曳到外面時誤關
+  let outside = false;
+  dialog.onpointerdown = event => { outside = onBackdrop(dialog, event); };
+  dialog.onclick = event => {
+    if (outside && onBackdrop(dialog, event)) dismiss(dialog);
+    outside = false;
+  };
   dialog.onclose = refreshTime;
 }
+filmDialog.oncancel = event => {
+  event.preventDefault();
+  dismiss(filmDialog);
+};
+// 2026/12/22 核對官網片介，按電影版本補足單片主視覺，來源見 docs/SOURCES.md
+const filmPosters = [
+  ['跑趴男孩', 'showtimes', 'https://assets.showtimes.com.tw/images/8192c643dfd74f49ca94f3bb296f8836.jpg'],
+  ['沙丘：第三部', 'showtimes', 'https://assets.showtimes.com.tw/images/a46496fc4ebd88cae114f8bb585f8aa6.jpg'],
+  ['復仇者聯盟：末日崛起', 'showtimes', 'https://assets.showtimes.com.tw/images/6c2a85a3f82a3419a71fcdaed9c40432.jpg'],
+  ['哥吉拉-0.0 黑白版', 'showtimes', 'https://assets.showtimes.com.tw/images/6f2098370bb94b4b6f68cde7d7004911.jpg'],
+  ['我就是洛基', 'showtimes', 'https://assets.showtimes.com.tw/images/ce62709aa9c05616e467155de945c1ad.jpg'],
+  ['袒裎相見', 'showtimes', 'https://assets.showtimes.com.tw/images/aedff49d1952077f635a9c3756071d32.jpg'],
+  ['暴戾夜2', 'showtimes', 'https://assets.showtimes.com.tw/images/fe36f778e68e421fc34e3dbe516499f5.jpg'],
+  ['神隱少女', 'showtimes', 'https://assets.showtimes.com.tw/images/afd8ec0e6ceca38c044fcdba511a9afb.jpg'],
+  ['神隱少女 25 週年', 'showtimes', 'https://assets.showtimes.com.tw/images/afd8ec0e6ceca38c044fcdba511a9afb.jpg'],
+  ['庫洛魔法使 劇場版：被封印的卡片', 'showtimes', 'https://assets.showtimes.com.tw/images/0af9088c346ed4b9e19f731b644b29d7.jpg'],
+  ['歡迎光臨魔法秘境', 'showtimes', 'https://assets.showtimes.com.tw/images/c944d5c226866154abc551dc7c33658f.jpg'],
+  ['飢餓遊戲：黎明收割', 'showtimes', 'https://assets.showtimes.com.tw/images/ef4cd8ae8f0e4028164ade5762df806f.jpg'],
+  ['哥吉拉-0.0', 'showtimes', 'https://assets.showtimes.com.tw/images/d69301e966f687093a96c1f8f318cfe8.jpg'],
+  ['東京教父：4K數位修復版', 'spot', 'https://www.spot-hs.org.tw/movie/movie_images/202012/movie20201215.jpg'],
+  ['無用之人', 'spot', 'https://www.spot-hs.org.tw/movie/movie_images/202701/movie20270103.jpg'],
+  ['深夜的戀人們', 'spot', 'https://www.spot-hs.org.tw/movie/movie_images/202701/movie20270102.jpg'],
+  ['泡泡糖女孩', 'spot', 'https://www.spot-hs.org.tw/movie/movie_images/202612/movie20261209.jpg'],
+  ['南國再見，南國', 'spot', 'https://www.spot-hs.org.tw/movie/movie_images/202612/movie20261206.jpg'],
+  ['海上花', 'spot', 'https://www.spot-hs.org.tw/movie/movie_images/202612/movie20261204.jpg'],
+  ['千禧曼波', 'spot', 'https://www.spot-hs.org.tw/movie/movie_images/202612/movie20261205.jpg'],
+  ['黑球', 'spot', 'https://www.spot-hs.org.tw/movie/movie_images/202610/movie20261017.jpg'],
+  ['蜂蜜幸運草', 'taipei', 'https://www.spot.org.tw/movies/202611/all/Honey.jpg'],
+  ['橫道世之介', 'taipei', 'https://www.spot.org.tw/movies/202602/all/Yonosuke.jpg'],
+  ['Jim Queen：肌情四射', 'chiayi', 'https://www.3d-movies.tw/upload/movies/S_20261021073941czvo.png'],
+  ['悲傷熱帶', 'chiayi', 'https://www.3d-movies.tw/upload/movies/S_20261118110123hc2e.png'],
+  ['暴雪', 'mld', 'https://mldcinema.com.tw/Upload/CMA/Movie/Paper/2026111816324257.jpg'],
+];
+
+const anniversaryCovers = new Map([
+  ['遮蔽的天空', [14, 17, 274, 396]],
+  ['俘虜', [327, 17, 275, 396]],
+  ['裸體午餐', [641, 17, 274, 396]],
+  ['末代皇帝：4K經典數位修復', [963, 27, 255, 381]],
+]);
+
 // 2026/12/22 核對官網，按事件記錄片名、贈品原文、各款名稱、圖址、原圖寬高與各款範圍
 // 範圍為原圖左、上、寬、高與可選的校正角度，保留圖內樣張標記
 const reviewed = new Map([
@@ -819,3 +1038,4 @@ const reviewed = new Map([
 ]);
 
 load();
+breeze(3600);
