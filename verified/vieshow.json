@@ -1,5 +1,30 @@
 [
   {
+    "id": "vieshow-4215",
+    "source": "vieshow",
+    "movie": "五月天 5525 大電影：昨日重現",
+    "gift": "前導視覺 A3 海報",
+    "week": null,
+    "start": "2026-12-31",
+    "end": "2026-12-31",
+    "dates": [],
+    "venues": [
+      "台北京站",
+      "中和環球",
+      "新竹大遠百",
+      "台中 iFG 遠雄廣場",
+      "台南大遠百",
+      "高雄大遠百"
+    ],
+    "sessions": "跨年應援場",
+    "description": "票價 925 元，含海報 1 張、獨家成員小卡 6 款 1 組與爆米花 1 份，入場時憑票領取，逾期入場不補發，不併領當週隨票贈品。12/29 上午 11 點起於官網與 App 開賣，12/30 起另開放上映影城臨櫃",
+    "url": "https://www.vscinemas.com.tw/event/detail.aspx?id=4215",
+    "image": "https://www.unicornpopcorn.com.tw/ForVsWeb/upload/event/event_20261224004.jpg",
+    "imageKind": "announcement",
+    "checkedAt": "2026-12-24T23:26:36Z",
+    "origin": "verified"
+  },
+  {
     "id": "vieshow-4210",
     "source": "vieshow",
     "movie": "沙丘：第三部",
@@ -197,7 +222,7 @@
       "花蓮新天堂樂園"
     ],
     "sessions": "黑白版數位 2D，先領兌換券",
-    "description": "公告表頭列至 12/14，內文僅載 12/11 起的場次。12/11 起憑票領券，每人每次最多 4 張，2026/12/18 至 2027/1/17 持票和兌換券回原購票影城領取，不適用彩色版每週特典",
+    "description": "公告表頭列至 12/26，內文僅載 12/11 起的場次。12/11 起憑票領券，每人每次最多 4 張，2026/12/18 至 2027/1/17 持票和兌換券回原購票影城領取，不適用彩色版每週特典",
     "url": "https://www.vscinemas.com.tw/event/detail.aspx?id=4195",
     "image": "https://www.unicornpopcorn.com.tw/ForVsWeb/upload/event/event_20261209002.jpg",
     "imageKind": "announcement",
