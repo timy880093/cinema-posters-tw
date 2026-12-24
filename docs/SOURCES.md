@@ -21,13 +21,49 @@
 
 2026/12/25 查核，以下 5 家的官網無法由雲端排程讀取，各試過至少 5 種管道仍無法穩定取得海報公告，已停止每小時讀取。網站標示「已停止同步」並保留官網連結，已核對的活動依原期限顯示，新活動只能人工補充
 
-| 影城 | 官網對排程的反應 | 其他管道與結果 |
-| --- | --- | --- |
-| 威秀 | HTTP 403，本機也相同 | 購票子網域 403，爆米花官方商城與 LINE 官方帳號頁沒有海報公告，YouTube 頻道只有影片標題、沒有領取條件，社群平台與媒體見下方 |
-| 威尼斯 | Cloudflare 驗證頁，本機也相同 | [官方 YouTube 頻道](https://www.youtube.com/channel/UCCYAuPVqX0mDmMrdPDVw8_w)只有 2021 年的影廳宣傳片，[開眼電影網](https://www.atmovies.com.tw/showtime/t03303/a03/)只有場次，[NOWnews](https://www.nownews.com/news/6901103) 與[網路溫度計](https://dailyview.tw/popular/detail/33598)的各影城特典整理都未提及該館，桃園市政府新聞頁拒絕自動讀取（HTTP 428），未找到 LINE 官方帳號，社群平台見下方 |
-| 美麗新 | HTTP 403，台灣本機可讀 | 另一官方網域 miranewcinemas.com.tw 轉回同一網站，[LINE 官方帳號頁](https://page.line.me/rpm0103a)、[Google Play](https://play.google.com/store/apps/details?id=tw.com.mobimedia.miramar) 與 [App Store](https://apps.apple.com/tw/app/id581548701) 頁都沒有海報公告，[開眼電影網](https://www.atmovies.com.tw/showtime/t02d06/a02/)只有場次，[NOWnews](https://www.nownews.com/news/6901103) 與[網路溫度計](https://dailyview.tw/popular/detail/33598)的特典整理未提及該館，社群平台見下方 |
-| 美麗華 | 導向購票等候室，本機也相同 | 商場官網首頁只回傳沒有影城資訊的防爬蟲頁，開眼電影網只有場次，App Store 頁沒有海報公告，未找到 LINE 官方帳號頁及 YouTube 頻道，社群平台與媒體見下方 |
-| 新光 | TCP 連線逾時，台灣本機可讀 | 官方圖片主機 403，LINE 官方帳號頁與 YouTube 頻道沒有海報公告，社群平台與媒體見下方 |
+| 影城 | 官網對排程的反應 |
+| --- | --- |
+| 威秀 | HTTP 403，本機也相同 |
+| 威尼斯 | Cloudflare 驗證頁，本機也相同 |
+| 美麗新 | HTTP 403，台灣本機可讀 |
+| 新光 | TCP 連線逾時，台灣本機可讀 |
+| 美麗華 | 導向購票等候室，本機也相同 |
+
+官網以外的管道逐一以專案識別名稱實際連線，結果如下，社群平台因禁止自動蒐集而未連線，不計入次數
+
+- 威秀
+  1. 購票子網域 sales.vscinemas.com.tw，HTTP 403
+  2. [爆米花官方商城](https://www.unicornpopcorn.com.tw/View/tw/event)，活動頁沒有海報
+  3. [LINE 官方帳號頁](https://page.line.me/vieshow)，沒有海報公告
+  4. [官方 YouTube 頻道](https://www.youtube.com/@vieshow_cinemas)，只有影片標題，沒有領取條件
+  5. [Google Play](https://play.google.com/store/apps/details?id=com.vieshow.vscinemas)，沒有海報公告
+  6. [開眼電影網](https://www.atmovies.com.tw/showtime/t02a01/a02/)，只有場次
+- 威尼斯
+  1. [官方 YouTube 頻道](https://www.youtube.com/channel/UCCYAuPVqX0mDmMrdPDVw8_w)，只有 2021 年的影廳宣傳片
+  2. [開眼電影網](https://www.atmovies.com.tw/showtime/t03303/a03/)，只有場次
+  3. [NOWnews 特典整理](https://www.nownews.com/news/6901103)，未提及該館
+  4. [網路溫度計特典整理](https://dailyview.tw/popular/detail/33598)，未提及該館
+  5. 桃園市政府新聞頁，HTTP 428
+- 美麗新
+  1. 另一官方網域 miranewcinemas.com.tw，轉回同一網站
+  2. [LINE 官方帳號頁](https://page.line.me/rpm0103a)，沒有海報公告
+  3. [Google Play](https://play.google.com/store/apps/details?id=tw.com.mobimedia.miramar)，沒有海報公告
+  4. [App Store](https://apps.apple.com/tw/app/id581548701)，沒有海報公告
+  5. [開眼電影網](https://www.atmovies.com.tw/showtime/t02d06/a02/)，只有場次
+  6. [NOWnews](https://www.nownews.com/news/6901103) 與[網路溫度計](https://dailyview.tw/popular/detail/33598)特典整理，未提及該館
+- 新光
+  1. 官方圖片主機 skcit.skcinemas.com，HTTP 403
+  2. [LINE 官方帳號頁](https://page.line.me/166sqgrt)，只有據點介紹
+  3. [官方 YouTube 頻道](https://www.youtube.com/@%E6%96%B0%E5%85%89%E5%BD%B1%E5%9F%8E-s1v)，沒有海報公告
+  4. [新光三越官網](https://www.skm.com.tw/page_list/0/New)，最新活動沒有電影海報，過去刊登影城海報的活動頁已失效
+  5. [開眼電影網](https://www.atmovies.com.tw/showtime/t02b05/a02/)，只有場次
+  6. [NOWnews 特典整理](https://www.nownews.com/news/6901103)，未提及該館
+- 美麗華
+  1. [美麗華商場影城頁](https://www.miramar.com.tw/theater)，只回傳網站名稱，沒有內容
+  2. [App Store](https://apps.apple.com/tw/app/id1446574681)，沒有海報公告
+  3. [開眼電影網](https://www.atmovies.com.tw/showtime/t02d05/a02/)，只有場次
+  4. [NOWnews 特典整理](https://www.nownews.com/news/6901103)，只轉述已結束的 12/20 特別場
+  5. [網路溫度計特典整理](https://dailyview.tw/popular/detail/33598)，為 7 月的單片整理，沒有近期公告
 
 - Facebook、Instagram、Threads 的 robots.txt 明文禁止未經許可的自動蒐集，LINE VOOM 對一般爬蟲全面禁止，都不使用
 - 媒體整理文逐片撰寫，沒有涵蓋各館的固定清單，也不符合只收官方公告的原則
