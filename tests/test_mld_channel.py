@@ -38,13 +38,15 @@ class MldChannelTests(unittest.TestCase):
     def test_new_changed_or_missing_screening_requires_review(self):
         for html in ("", "<h1>忙碌中</h1>", listing(), listing(tile(), tile("《新片》 特別場", "/products/new")),
                      listing(tile(image="https://shoplineimg.com/shop/other")),
+                     listing(tile(), tile("【台鋁市集】《新片》特別場", "/products/new")),
+                     listing(*[tile()] * 24),
                      listing(tile("《別片》 特別場")), listing(tile(path="//bad.example/products/x")),
                      listing(tile().replace("data-srcset", "data-other"))):
             with self.subTest(html=html), self.assertRaises(ValueError):
                 self.run_list(html)
 
     def test_finished_screening_may_be_delisted(self):
-        self.assertEqual(self.run_list(listing(), date(2027, 1, 2)), ([], True))
+        self.assertEqual(self.run_list(listing(), date(2027, 1, 1)), ([], True))
 
     def test_channel_is_limited_to_its_own_source(self):
         self.assertIs(load_collector(SOURCES["mld"]), mld_channel.collect)

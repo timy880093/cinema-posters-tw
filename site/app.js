@@ -944,7 +944,7 @@ const reviewed = new Map([
     'https://mldcinema.com.tw/Upload/CMA/Act/2026121616100267.jpg', 1920, 1080, [915, 99, 454, 645], [1393, 99, 455, 645]]],
   ['mld-1303', ['暴雪', 'A3故事版原文海報', null, 'https://mldcinema.com.tw/Upload/CMA/Act/2026121616370141.jpg', 1200, 1200, [400, 251, 400, 566]]],
   ['mld-shop-linda-2027', ['琳達！琳達！', '追尋之路 A3 海報', null,
-    'https://shoplineimg.com/58a51cc859d524172900036d/6b29ed6d5e1d23000f45d32f/2000x.png', 2160, 2700, [487, 577, 1187, 1670]]],
+    'https://shoplineimg.com/58a51cc859d524172900036d/6b29ed6d5e1d23000f45d32f/2000x.png', 2000, 2500, [451, 534, 1099, 1546]]],
   ['mld-1306', ['黑球', '妮妮款A3海報', null, 'https://mldcinema.com.tw/Upload/CMA/Act/2026121616393031.jpg', 2250, 2812, [607, 510, 1036, 1453]]],
   ['spot-26ca298da42496fa', ['南國再見，南國', '侯導題字・火車版 工藝特典海報', ['侯導題字・火車版 典藏工藝 A3 海報'],
     'https://www.spot-hs.org.tw/anniversary/anniversary2026/pic002.jpg', 1240, 354, [923, 126, 310, 219]]],
