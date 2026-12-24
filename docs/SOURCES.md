@@ -33,17 +33,18 @@
 
 - 威秀
   1. 購票子網域 sales.vscinemas.com.tw，HTTP 403
-  2. [爆米花官方商城](https://www.unicornpopcorn.com.tw/View/tw/event)，活動頁沒有海報
+  2. [爆米花官方商城](https://www.unicornpopcorn.com.tw/View/tw/event)，活動停在 2015 年，沒有海報
   3. [LINE 官方帳號頁](https://page.line.me/vieshow)，沒有海報公告
-  4. [官方 YouTube 頻道](https://www.youtube.com/@vieshow_cinemas)，只有影片標題，沒有領取條件
-  5. [Google Play](https://play.google.com/store/apps/details?id=com.vieshow.vscinemas)，沒有海報公告
-  6. [開眼電影網](https://www.atmovies.com.tw/showtime/t02a01/a02/)，只有場次
+  4. [Google Play](https://play.google.com/store/apps/details?id=com.vieshow.vscinemas)，沒有海報公告
+  5. [開眼電影網](https://www.atmovies.com.tw/showtime/t02a01/a02/)，只有場次
+  6. [NOWnews 特典整理](https://www.nownews.com/news/6901103)，有單片套票內容，但屬媒體轉述，不作收錄依據
+  7. [官方 YouTube 頻道](https://www.youtube.com/@vieshow_cinemas)，短片說明會公布部分海報特典與簡要購買條件，查看的 3 支都沒有完整檔期與適用影城。[服務條款](https://www.youtube.com/t/terms)禁止以爬蟲讀取，須改用需要金鑰的 [YouTube Data API](https://developers.google.com/youtube/v3/getting-started)，目前未設定，是恢復威秀更新的候選做法
 - 威尼斯
   1. [官方 YouTube 頻道](https://www.youtube.com/channel/UCCYAuPVqX0mDmMrdPDVw8_w)，只有 2021 年的影廳宣傳片
   2. [開眼電影網](https://www.atmovies.com.tw/showtime/t03303/a03/)，只有場次
   3. [NOWnews 特典整理](https://www.nownews.com/news/6901103)，未提及該館
   4. [網路溫度計特典整理](https://dailyview.tw/popular/detail/33598)，未提及該館
-  5. 桃園市政府新聞頁，HTTP 428
+  5. [桃園市政府新聞頁](https://www.tycg.gov.tw/NewsPage_Content.aspx?n=10&s=310485)，HTTP 428
 - 美麗新
   1. 另一官方網域 miranewcinemas.com.tw，轉回同一網站
   2. [LINE 官方帳號頁](https://page.line.me/rpm0103a)，沒有海報公告
@@ -55,15 +56,16 @@
   1. 官方圖片主機 skcit.skcinemas.com，HTTP 403
   2. [LINE 官方帳號頁](https://page.line.me/166sqgrt)，只有據點介紹
   3. [官方 YouTube 頻道](https://www.youtube.com/@%E6%96%B0%E5%85%89%E5%BD%B1%E5%9F%8E-s1v)，沒有海報公告
-  4. [新光三越官網](https://www.skm.com.tw/page_list/0/New)，最新活動沒有電影海報，過去刊登影城海報的活動頁已失效
+  4. [新光三越官網](https://www.skm.com.tw/page_list/0/New)，最新活動沒有電影海報，曾刊登《捍衛戰士：獨行俠》海報活動的[舊活動頁](https://www.skm.com.tw/EventNews/eventsDetial?ActiveUUID=f354e4a6-774e-48c2-bf66-aa37c50c0b94&UUID=03870b7b-1e3e-4264-bb1f-ea00b8b051d7)已回 404
   5. [開眼電影網](https://www.atmovies.com.tw/showtime/t02b05/a02/)，只有場次
   6. [NOWnews 特典整理](https://www.nownews.com/news/6901103)，未提及該館
 - 美麗華
-  1. [美麗華商場影城頁](https://www.miramar.com.tw/theater)，只回傳網站名稱，沒有內容
+  1. [美麗華商場影城頁](https://www.miramar.com.tw/theater)，內容由程式載入，只有固定圖片，沒有海報公告
   2. [App Store](https://apps.apple.com/tw/app/id1446574681)，沒有海報公告
   3. [開眼電影網](https://www.atmovies.com.tw/showtime/t02d05/a02/)，只有場次
-  4. [NOWnews 特典整理](https://www.nownews.com/news/6901103)，只轉述已結束的 12/20 特別場
+  4. [NOWnews 特典整理](https://www.nownews.com/news/6901103)，只轉述已結束的 12/20 特別場與 12/16 至 12/22 首週特典
   5. [網路溫度計特典整理](https://dailyview.tw/popular/detail/33598)，為 7 月的單片整理，沒有近期公告
+  6. [商場官方 Telegram](https://t.me/miramartw)，只有聯絡頁，沒有公開訊息
 
 - Facebook、Instagram、Threads 的 robots.txt 明文禁止未經許可的自動蒐集，LINE VOOM 對一般爬蟲全面禁止，都不使用
 - 媒體整理文逐片撰寫，沒有涵蓋各館的固定清單，也不符合只收官方公告的原則
