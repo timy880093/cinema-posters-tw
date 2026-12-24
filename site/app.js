@@ -877,6 +877,7 @@ const filmPosters = [
   ['Jim Queen：肌情四射', 'chiayi', 'https://www.3d-movies.tw/upload/movies/S_20261021073941czvo.png'],
   ['悲傷熱帶', 'chiayi', 'https://www.3d-movies.tw/upload/movies/S_20261118110123hc2e.png'],
   ['暴雪', 'mld', 'https://mldcinema.com.tw/Upload/CMA/Movie/Paper/2026111816324257.jpg'],
+  ['五月天 5525 大電影：昨日重現', 'ambassador', 'https://www.ambassador.com.tw/assets/img/movies/MAYDAYLANDEncoreofYesterday_180x270_Poster.jpg'],
 ];
 
 const anniversaryCovers = new Map([
