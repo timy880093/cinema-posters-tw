@@ -29,10 +29,11 @@ def collect(fetch, today):
         if not article:
             raise ValueError("美麗新公告缺少內容")
         img = article.find("img", src=True)
-        event = announcement(
-            f"miranew-{key}", url, entries[key], article.get_text(" ", strip=True),
-            today, img["src"] if img else None,
-        )
-        return split_venues(event, article.get_text(" ", strip=True), today)
+        text = article.get_text(" ", strip=True)
+        if img and not text and "海報活動" in entries[key]:
+            # 條件常只寫在圖上，標題已明說是海報活動時仍列出，細節指向公告圖
+            text = "海報特典的款式與兌換條件詳見公告圖片"
+        event = announcement(f"miranew-{key}", url, entries[key], text, today, img["src"] if img else None)
+        return split_venues(event, text, today)
 
     return collect_details(entries, read)

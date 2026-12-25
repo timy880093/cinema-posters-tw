@@ -301,6 +301,23 @@ class OfficialPages(unittest.TestCase):
         self.assertEqual(events[0]["movie"], "海風")
         self.assertEqual(events[0]["image"], "https://www.miranewcinemas.com/banner.jpg")
 
+    def test_miranew_poster_event_with_conditions_only_in_image(self):
+        def read(title, content):
+            listing = ("""<div class="content_contain" onclick="go_page('/News/Detail?id=788&type=1');">"""
+                       f'<div class="title">{title}</div></div>')
+            url = "https://www.miranewcinemas.com/News/Detail?id=788&type=1"
+            return miranew.collect(Fixture({
+                miranew.INDEX: listing, url: f'<div id="rwd_news_content">{content}</div>'}), TODAY)
+
+        (event,), ok = read("【復仇者聯盟：末日崛起】獨家海報活動", '<img src="/a.jpg">')
+        self.assertTrue(ok)
+        self.assertEqual((event["movie"], event["gift"]), ("復仇者聯盟:末日崛起", "電影海報"))
+        self.assertIn("詳見公告圖片", event["description"])
+        for title, content in (("【沙丘】獨家海報活動", ""), ("會員紅利兌換", '<img src="/a.jpg">'),
+                               ("【沙丘】獨家海報活動", '<img src="/a.jpg">本活動不贈送海報')):
+            with self.subTest(title=title, content=content):
+                self.assertEqual(read(title, content), ([], True))
+
     def test_non_gifts_and_layout_drift(self):
         pages = {
             sk.INDEX: '<div data-bs-target="#newsModal-912">《夏天》海報設計</div>'
