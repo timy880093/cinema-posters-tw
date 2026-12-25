@@ -1,4 +1,5 @@
 {
+  "javascript": { "globals": ["chrome"] },
   "linter": {
     "rules": {
       "preset": "none",

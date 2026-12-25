@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "海報場本機讀取",
+  "version": "1.0",
+  "description": "把威秀與威尼斯的公開活動頁交給本機的海報場程式，不讀取其他網站",
+  "host_permissions": ["http://127.0.0.1/*"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.vscinemas.com.tw/event/*",
+        "https://www.vscinemas.com.tw/robots.txt",
+        "https://www.venice-cinemas.com.tw/news*",
+        "https://www.venice-cinemas.com.tw/robots.txt"
+      ],
+      "js": ["content.js"]
+    }
+  ]
+}

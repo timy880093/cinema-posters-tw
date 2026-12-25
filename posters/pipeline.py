@@ -25,10 +25,11 @@ def load_collector(source: Source):
     return import_module(f"posters.sources.{source.id}{'_channel' if source.channel else ''}").collect
 
 
-def collect(source: Source) -> tuple[str, str | None, list[dict]]:
+def collect(source: Source, fetch=None) -> tuple[str, str | None, list[dict]]:
     try:
         today = timestamp(utc_now()).astimezone(TAIPEI).date()
-        rows, complete = load_collector(source)(Fetcher(replace(source, url=source.channel or source.url)), today)
+        fetch = fetch or Fetcher(replace(source, url=source.channel or source.url))
+        rows, complete = load_collector(source)(fetch, today)
         checked = utc_now()
         require(isinstance(rows, list) and len(rows) <= MAX_PER_SOURCE, "來源資料格式或數量有誤")
         require(type(complete) is bool and (complete or len(rows) > 0), "來源未完整取得")

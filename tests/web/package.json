@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "lint": "cd ../.. && biome lint --error-on-warnings site tests/web verified",
+    "lint": "cd ../.. && biome lint --error-on-warnings site extension tests/web verified",
     "test": "node --test browser.test.js"
   },
   "devDependencies": {
