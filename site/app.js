@@ -595,6 +595,7 @@ function loadTurnstile() {
     const script = element('script');
     script.src = turnstilePolicy ? turnstilePolicy.createScriptURL('') : address;
     const fail = () => {
+      clearTimeout(timer);
       // 清掉失敗紀錄，下次按回報可重試
       turnstileReady = undefined;
       // 逾時後才到的舊程式不得影響新的載入
