@@ -588,6 +588,7 @@ async function readReports(session, cache) {
 
 // 按下回報才載入驗證程式，只看資料的人不會連到 Cloudflare
 function loadTurnstile() {
+  if (window.turnstile) return Promise.resolve();
   turnstileReady ||= new Promise((resolve, reject) => {
     const address = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
     turnstilePolicy ||= window.trustedTypes?.createPolicy('turnstile', {createScriptURL: () => address});
@@ -596,6 +597,9 @@ function loadTurnstile() {
     const fail = () => {
       // 清掉失敗紀錄，下次按回報可重試
       turnstileReady = undefined;
+      // 逾時後才到的舊程式不得影響新的載入
+      script.onload = script.onerror = null;
+      script.remove();
       reject(new Error('驗證程式載入失敗'));
     };
     const timer = setTimeout(fail, 15000);
