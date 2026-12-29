@@ -655,7 +655,7 @@ reportForm.onclick = async ({target}) => {
   try {
     await loadTurnstile();
     if (reporting !== session) return;
-    widget = window.turnstile.render('#turnstile', {
+    widget = window.turnstile.render('#report-check', {
       sitekey: '0x4AAAAAAHHmI_4b0OXW3mVD', action: 'report', language: 'zh-tw', size: 'flexible',
       theme: document.documentElement.dataset.theme,
       callback: token => {
