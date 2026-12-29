@@ -240,6 +240,18 @@ dialog::backdrop { background: rgb(var(--shade) / .72); }
 #conditions dt { color: var(--ink); font-weight: 600; }
 #note, #checked { font-size: .9rem; }
 #checked { margin: 6px 0 18px; color: var(--ink); }
+#reports { margin: 16px 0 6px; padding: 14px 0; border-block: 1px dashed var(--line); font-size: .9rem; }
+#reports h3 { font-size: 1rem; }
+#reports small { margin-left: .6em; color: var(--ink); font-weight: 400; }
+#report-list { list-style: none; margin: 6px 0; padding: 0; }
+#report-list li { padding: 3px 0; }
+#report-list span { display: block; }
+#report-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; margin: 8px 0; padding: 0; border: 0; }
+#report-form legend { padding: 0; margin-bottom: 6px; color: var(--ink); font-weight: 600; }
+#report-form select, #report-form button { min-height: 44px; max-width: 100%; padding: 6px 14px; color: var(--text); background: var(--surface); border: 1px solid var(--field); border-radius: 6px; }
+#report-form select { flex: 0 1 15rem; width: 8rem; }
+@media (max-width: 480px) { #report-form select { flex: 1; min-width: 0; } }
+#report-form:disabled { opacity: .6; }
 #photo { width: fit-content; }
 #photo-caption { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 #photo .dialog-content:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }

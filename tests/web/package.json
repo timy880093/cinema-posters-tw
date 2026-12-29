@@ -3,8 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "lint": "cd ../.. && biome lint --error-on-warnings site tests/web verified",
-    "test": "node --test browser.test.js"
+    "lint": "cd ../.. && biome lint --error-on-warnings site supabase tests/web verified",
+    "test": "node --test"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",

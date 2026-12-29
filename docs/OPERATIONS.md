@@ -97,3 +97,19 @@ gh workflow run hourly.yml --ref main -f mode=live
 - 要立即停用，在 Actions 停用 `hourly.yml`、清除或停用 `HOURLY_GUARD`，取消執行中和已排隊的批次。變數可能已在排隊時讀取，不能只改變數。派送前會再查一次工作是否仍啟用
 - 已送出的 `publish.yml` 獨立執行，必要時另行取消並依上方復原步驟核對快照。停止補位不影響原生每小時排程
 - 恢復時先確認計時與主線限制，重新啟用工作與庫變數，檢查沒有重複批次後啟動一次 `live`。若只要立即更新一輪，直接在主線執行 `publish.yml` 即可
+
+## 網友回報
+
+訪客在活動明細按「還有」或「已發完」，通過 Cloudflare Turnstile 後，由 Supabase 的接收程式存入 `reports` 資料表。程式都在 `supabase/`，改動後需手動部署，合併主線不會自動更新
+
+| 檔案 | 用途 | 部署位置 |
+| --- | --- | --- |
+| `supabase/migrations/` | 資料表、權限、次數限制與統計 | SQL Editor，依檔名順序執行一次 |
+| `supabase/functions/reports/` | 核對來源、活動、分店與真人驗證 | Edge Functions 的 `reports`，關閉 Verify JWT |
+| `supabase/tests/reports.sql` | 資料庫規則測試，結束時還原 | SQL Editor，顯示 `PASS` 即通過 |
+
+- 密鑰 `TURNSTILE_SECRET_KEY` 只放在 Supabase 的 Edge Function Secrets，網站上的 sitekey 是公開值
+- 只存活動編號、分店、款式順序、情況、時間與訪客代碼。代碼由 IP、日期與密鑰算出，每天更換，超過一天的代碼與超過 60 天的回報，會在下一次有人回報時清除
+- 次數限制依連線 IP 判斷，共用網路的人會共用額度，更換網路可以避開，因此筆數不等於人數，也不能證明庫存
+- 出現惡意回報時，在 Table Editor 刪除該筆。要暫停功能，在 Edge Functions 刪除 `reports`，活動清單不受影響，恢復時重新部署
+- 免費專案長期沒有活動會被暫停，網站會顯示「暫時無法讀取網友回報」，到 Supabase 後台恢復即可

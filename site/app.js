@@ -304,7 +304,7 @@ function designs(e) {
                !e.image.includes('/anniversary/') && !(e.source === 'spot' && e.sessions === '一般場次特典套票')) {
       art = {url: e.image, source: e.source};
     }
-    return {...e, name, key, art, unnamed, multiple: names.length > 1, showGift: names.length > 1 || raw !== name};
+    return {...e, name, key, art, unnamed, poster: index, multiple: names.length > 1, showGift: names.length > 1 || raw !== name};
   });
 }
 
@@ -522,8 +522,140 @@ function showDetail(e) {
   link.hidden = !official(e.url, e.source);
   if (link.hidden) link.removeAttribute('href');
   else link.href = e.url;
+  showReports(e);
   openDialog(detail);
 }
+
+const reportsUrl = 'https://ufajfsbgzbflhimjyvxu.supabase.co/functions/v1/reports';
+const reportStatus = $('#report-status');
+const reportForm = $('#report-form');
+let reporting, widget, turnstileReady, turnstilePolicy;
+
+function clearWidget() {
+  if (widget !== undefined) window.turnstile.remove(widget);
+  widget = undefined;
+}
+detail.addEventListener('close', () => {
+  reporting = undefined;
+  clearWidget();
+});
+
+// 只收活動期間內且明列分店的公告，分店不明時無法分辨是哪裡發完
+function showReports(e) {
+  const venues = e.venues.filter(name => !name.startsWith('全台'));
+  $('#reports').hidden = phase(e) !== 'recent' || !venues.length;
+  reporting = undefined;
+  clearWidget();
+  if ($('#reports').hidden) return;
+  reporting = e;
+  const select = $('#report-venue');
+  select.replaceChildren(...(venues.length > 1 ? [new Option('選擇分店', '')] : []), ...venues.map(name => new Option(name, name)));
+  reportForm.disabled = false;
+  reportStatus.textContent = '';
+  readReports(e, 'default');
+}
+
+async function readReports(e, cache) {
+  const list = $('#report-list');
+  list.replaceChildren(element('li', '正在讀取回報…'));
+  let lines;
+  try {
+    const response = await fetch(reportsUrl + '?event=' + encodeURIComponent(e.id), {
+      signal: AbortSignal.timeout(10000), credentials: 'omit', redirect: 'error', cache,
+    });
+    if (!response.ok) throw new Error('讀取失敗');
+    const rows = (await response.json()).reports.filter(r => r.poster === e.poster && e.venues.includes(r.venue) &&
+      typeof r.soldOut === 'boolean' && Number.isSafeInteger(r.reports) && r.reports > 0);
+    lines = groupBy(rows.sort((a, b) => b.latest.localeCompare(a.latest)), r => r.venue).map(group => {
+      const texts = group.map(r => {
+        const what = r.soldOut ? '已發完' : '還有';
+        return r.reports > 1 ? r.reports + ' 筆回報' + what + '，最近 ' + taipei(r.latest).slice(5) :
+          '有人回報' + what + '，尚待更多確認，' + taipei(r.latest).slice(5);
+      });
+      const item = element('li');
+      item.append(element('strong', group[0].venue), ...texts.map(text => element('span', text)));
+      return item;
+    });
+    if (!lines.length) lines = [element('li', '近 7 天沒有回報')];
+  } catch {
+    lines = [element('li', '暫時無法讀取網友回報')];
+  }
+  if (reporting === e) list.replaceChildren(...lines);
+}
+
+// 按下回報才載入驗證程式，只看資料的人不會連到 Cloudflare
+function loadTurnstile() {
+  turnstileReady ||= new Promise((resolve, reject) => {
+    const address = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+    turnstilePolicy ||= window.trustedTypes?.createPolicy('turnstile', {createScriptURL: () => address});
+    const script = element('script');
+    script.src = turnstilePolicy ? turnstilePolicy.createScriptURL('') : address;
+    script.onload = resolve;
+    script.onerror = () => {
+      // 清掉失敗紀錄，下次按回報可重試
+      turnstileReady = undefined;
+      reject(new Error('驗證程式載入失敗'));
+    };
+    document.head.append(script);
+  });
+  return turnstileReady;
+}
+
+async function sendReport(e, venue, soldOut, token) {
+  let text = '回報沒有送出，請稍後再試';
+  try {
+    const response = await fetch(reportsUrl, {
+      method: 'POST', signal: AbortSignal.timeout(20000), credentials: 'omit', redirect: 'error',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({event: e.id, venue, poster: e.poster, soldOut, token}),
+    });
+    if (response.ok) text = '已收到回報，謝謝';
+    else if (response.status === 429) text = '今天的回報次數已達上限';
+    else if (response.status === 422) text = '這個活動目前不開放回報';
+    if (response.ok && reporting === e) readReports(e, 'reload');
+  } catch {
+    // 逾時或斷線時沿用未送出的提示
+  }
+  if (reporting !== e) return;
+  clearWidget();
+  reportForm.disabled = false;
+  reportStatus.textContent = text;
+}
+
+reportForm.onclick = async ({target}) => {
+  const e = reporting;
+  if (!target.dataset.soldOut || !e) return;
+  const venue = $('#report-venue').value;
+  if (!venue) {
+    reportStatus.textContent = '請先選擇分店';
+    $('#report-venue').focus();
+    return;
+  }
+  const failed = () => {
+    if (reporting !== e) return;
+    clearWidget();
+    reportForm.disabled = false;
+    reportStatus.textContent = '無法確認不是機器人，請稍後再試';
+  };
+  reportForm.disabled = true;
+  reportStatus.textContent = '正在確認不是機器人…';
+  try {
+    await loadTurnstile();
+    if (reporting !== e) return;
+    widget = window.turnstile.render('#turnstile', {
+      sitekey: '0x4AAAAAAHHmI_4b0OXW3mVD', action: 'report', language: 'zh-tw', size: 'flexible',
+      theme: document.documentElement.dataset.theme,
+      callback: token => {
+        if (reporting !== e) return;
+        reportStatus.textContent = '正在送出…';
+        sendReport(e, venue, target.dataset.soldOut === 'true', token);
+      },
+      'error-callback': failed,
+    });
+  } catch {
+    failed();
+  }
+};
 
 function thumbnail(e, mode) {
   const thumb = element('span', '', 'thumb');
