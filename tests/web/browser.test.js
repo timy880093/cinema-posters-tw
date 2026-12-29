@@ -74,6 +74,17 @@ async function visit(t, options = {}) {
     if (url.startsWith(base) && ['index.html', 'ticket.svg', 'styles.css', 'app.js'].includes(asset)) {
       return route.fulfill({path: fileURLToPath(new URL(asset, site))});
     }
+    if (options.reports && url.startsWith('https://ufajfsbgzbflhimjyvxu.supabase.co/')) return options.reports(route, request);
+    if (options.reports && url.startsWith('https://challenges.cloudflare.com/')) {
+      if (await options.noTurnstile?.()) return route.abort();
+      return route.fulfill({contentType: 'text/javascript', body: `window.turnstile = {
+        render: (box, options) => {
+          window.widgets = (window.widgets || 0) + 1;
+          setTimeout(() => options[${JSON.stringify(options.outcome?.() || 'callback')}]('token-' + options.action));
+          return 'w';
+        }, remove() {},
+      };`});
+    }
     refs.push(request.headers().referer);
     if (options.broken || request.resourceType() !== 'image') return route.abort();
     const size = !options.wrongSize && url.includes('pic005') ? 'width="1240" height="436"' :
@@ -633,7 +644,8 @@ test('公告純文字呈現，錯誤協定、帳密、內網、跨來源圖片�
   await closeFilm(page);
   await page.locator('#status').click();
   assert.equal(await page.locator('#source-list a').count(), 1);
-  assert.ok(requests.every(url => url.startsWith(base) && !url.endsWith('/x')));
+  const reports = 'https://ufajfsbgzbflhimjyvxu.supabase.co/functions/v1/reports?event=vieshow-invalid-';
+  assert.ok(requests.every(url => (url.startsWith(base) && !url.endsWith('/x')) || url.startsWith(reports)));
   assert.equal(await page.evaluate(() => window.ran), undefined);
 });
 
@@ -1344,4 +1356,115 @@ test('不同張數的單款仍在一起，領取張數及套組不會被抹掉',
   assert.equal(await stars.locator('.offer').count(), 2);
   assert.match(await stars.innerText(), /３ 張 A3 星光款海報/);
   assert.match(await page.locator('.gift').last().innerText(), /星光款 A3 海報組 2 張/);
+});
+
+const cors = {'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type'};
+async function openReports(page) {
+  await openFilm(page, '星海');
+  await page.locator('#film [data-event-id="vieshow-a"]').click();
+  await page.locator('#detail').waitFor();
+}
+
+test('網友回報標明來源與筆數，送出後重新讀取', async t => {
+  const sent = [];
+  const rows = [
+    {venue: '台北甲館', poster: 0, soldOut: true, reports: 1, latest: '2026-12-22T06:20:00.123+00:00'},
+    {venue: '台北甲館', poster: 0, soldOut: false, reports: 3, latest: '2026-12-22T05:00:00+00:00'},
+    {venue: '台北甲館', poster: 1, soldOut: true, reports: 9, latest: '2026-12-22T06:00:00+00:00'},
+    {venue: '別家', poster: 0, soldOut: true, reports: 9, latest: '2026-12-22T06:00:00+00:00'},
+  ];
+  const {page, requests} = await visit(t, {reports: (route, request) => {
+    if (request.method() === 'OPTIONS') return route.fulfill({status: 204, headers: cors});
+    if (request.method() === 'POST') {
+      sent.push(request.postDataJSON());
+      rows[0].reports = 2;
+      return route.fulfill({status: 201, headers: cors, json: {saved: true}});
+    }
+    return route.fulfill({headers: cors, json: {reports: rows}});
+  }});
+  await openReports(page);
+  const list = page.locator('#report-list');
+  await list.getByText('有人回報已發完，尚待更多確認，12/22 14:20').waitFor();
+  await list.getByText('3 筆回報還有，最近 12/22 13:00').waitFor();
+  assert.equal(await list.locator('li').count(), 1);
+  assert.match(await page.locator('#reports-title').textContent(), /非影城公告/);
+  assert.ok(!requests.some(url => url.includes('challenges.cloudflare.com')));
+  await page.getByRole('button', {name: '已發完', exact: true}).click();
+  await list.getByText('2 筆回報已發完').waitFor();
+  assert.equal(await page.locator('#report-status').textContent(), '已收到回報，謝謝');
+  assert.deepEqual(sent, [{event: 'vieshow-a', venue: '台北甲館', poster: 0, soldOut: true, token: 'token-report'}]);
+});
+
+test('多間分店須先選擇，回報服務故障不影響活動內容', async t => {
+  let blocked = true;
+  const snapshot = data([{...listing, venues: ['台北甲館', '乙館', '全台威秀影城']}]);
+  const {page} = await visit(t, {snapshot, noTurnstile: () => blocked, reports: route => route.abort()});
+  await openReports(page);
+  await page.getByText('暫時無法讀取網友回報').waitFor();
+  assert.equal(await page.locator('#movie').textContent(), '星海');
+  assert.deepEqual(await page.locator('#report-venue option').allTextContents(), ['選擇分店', '台北甲館', '乙館']);
+  const button = page.getByRole('button', {name: '還有', exact: true});
+  await button.click();
+  await page.getByText('請先選擇分店').waitFor();
+  await page.locator('#report-venue').selectOption('乙館');
+  await button.click();
+  await page.getByText('無法確認不是機器人，請稍後再試').waitFor();
+  blocked = false;
+  await button.click();
+  await page.getByText('回報沒有送出，請稍後再試').waitFor();
+  assert.ok(await button.isEnabled());
+});
+
+test('未開始、已結束或分店不明的活動不開放回報', async t => {
+  const snapshot = data([
+    {...listing, id: 'vieshow-1', venues: []}, {...listing, id: 'vieshow-2', venues: ['全台威秀影城']},
+    {...listing, id: 'vieshow-3', start: '2026-12-24', end: '2026-12-25'},
+  ]);
+  const {page, requests} = await visit(t, {snapshot, reports: route => route.abort()});
+  for (const [id, period] of [['vieshow-1'], ['vieshow-2'], ['vieshow-3', '即將開始']]) {
+    if (period) await page.getByRole('button', {name: period}).click();
+    await openFilm(page, '星海');
+    await page.locator(`#film [data-event-id="${id}"]`).click();
+    assert.ok(await page.locator('#reports').isHidden(), id);
+    await page.keyboard.press('Escape');
+    await closeFilm(page);
+  }
+  assert.ok(!requests.some(url => url.includes('supabase')));
+});
+
+test('驗證逾時、不支援或載入過久時可再按一次', async t => {
+  for (const outcome of ['timeout-callback', 'unsupported-callback', 'error-callback']) {
+    const {page} = await visit(t, {outcome: () => outcome, reports: route => route.abort()});
+    await openReports(page);
+    const button = page.getByRole('button', {name: '還有', exact: true});
+    await button.click();
+    await page.getByText('無法確認不是機器人，請稍後再試').waitFor();
+    assert.ok(await button.isEnabled(), outcome);
+  }
+  const {page} = await visit(t, {noTurnstile: () => new Promise(() => {}), reports: route => route.abort()});
+  await openReports(page);
+  await page.getByRole('button', {name: '還有', exact: true}).click();
+  await page.getByText('正在確認不是機器人').waitFor();
+  await page.clock.runFor(20000);
+  await page.getByText('無法確認不是機器人，請稍後再試').waitFor();
+});
+
+test('關閉後重開同一活動，前一次未完成的回報不會送出', async t => {
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  const sent = [];
+  const {page} = await visit(t, {noTurnstile: () => held, reports: (route, request) => {
+    if (request.method() === 'POST') sent.push(request.postDataJSON().soldOut);
+    return route.fulfill({status: request.method() === 'OPTIONS' ? 204 : 200, headers: cors,
+      ...(request.method() !== 'OPTIONS' && {json: {reports: []}})});
+  }});
+  await openReports(page);
+  await page.getByRole('button', {name: '已發完', exact: true}).click();
+  await page.keyboard.press('Escape');
+  await page.locator('#film [data-event-id="vieshow-a"]').click();
+  await page.getByRole('button', {name: '還有', exact: true}).click();
+  release(false);
+  await page.getByText('已收到回報，謝謝').waitFor();
+  assert.deepEqual(sent, [false]);
+  assert.equal(await page.evaluate(() => window.widgets), 1);
 });

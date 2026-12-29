@@ -2,7 +2,7 @@
 <html lang="zh-Hant-TW">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' https://www.broadway-cineplex.com.tw https://www.vscinemas.com.tw https://www.unicornpopcorn.com.tw https://www.showtimes.com.tw https://assets.showtimes.com.tw https://www.ambassador.com.tw https://www.skcinemas.com https://skcit.skcinemas.com https://www.miramarcinemas.tw https://www.miranewcinemas.com https://www.in89cinemax.com https://img.in89cinemax.com https://www.venice-cinemas.com.tw https://www.spot-hs.org.tw https://mldcinema.com.tw https://shoplineimg.com https://www.spot.org.tw https://www.uch-movies.tw https://www.3d-movies.tw; require-trusted-types-for 'script'; trusted-types 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; style-src 'self'; connect-src 'self' https://ufajfsbgzbflhimjyvxu.supabase.co; img-src 'self' https://www.broadway-cineplex.com.tw https://www.vscinemas.com.tw https://www.unicornpopcorn.com.tw https://www.showtimes.com.tw https://assets.showtimes.com.tw https://www.ambassador.com.tw https://www.skcinemas.com https://skcit.skcinemas.com https://www.miramarcinemas.tw https://www.miranewcinemas.com https://www.in89cinemax.com https://img.in89cinemax.com https://www.venice-cinemas.com.tw https://www.spot-hs.org.tw https://mldcinema.com.tw https://shoplineimg.com https://www.spot.org.tw https://www.uch-movies.tw https://www.3d-movies.tw; require-trusted-types-for 'script'; trusted-types turnstile">
   <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
@@ -105,6 +105,7 @@
       <p>每小時查詢影城官網，更新異常時保留先前核對的資料，點選影城可看官方公告</p>
       <ul id="source-list"></ul>
       <p>本站不記錄搜尋內容，查看圖片時，影城圖源會收到 IP 位址等基本連線資訊</p>
+      <p>查看或送出網友回報時，Supabase 會收到連線資訊，按下回報時另由 Cloudflare 確認不是機器人，本站只存活動、分店、情況、時間與每天更換的防重複代碼，不存 IP 位址</p>
     </div>
   </dialog>
   <dialog id="film" aria-labelledby="film-title" aria-describedby="film-count">
@@ -130,6 +131,18 @@
         <p id="gift"></p>
         <dl id="conditions"></dl>
         <p id="note"></p>
+        <section id="reports" aria-labelledby="reports-title">
+          <h3 id="reports-title">網友回報<small>非影城公告</small></h3>
+          <ul id="report-list"></ul>
+          <p id="report-status" role="status"></p>
+          <fieldset id="report-form">
+            <legend>你看到的情況</legend>
+            <select id="report-venue" aria-label="分店"></select>
+            <button data-sold-out="false">還有</button>
+            <button data-sold-out="true">已發完</button>
+          </fieldset>
+          <div id="report-check"></div>
+        </section>
         <p id="checked"></p>
         <a id="official" class="primary" target="_blank" rel="noopener noreferrer">查看影城公告<svg aria-hidden="true"><use href="#external"/></svg></a>
       </div>

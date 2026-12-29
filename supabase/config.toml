@@ -1,0 +1,3 @@
+# 訪客不登入，由接收程式自行核對來源與真人驗證
+[functions.reports]
+verify_jwt = false
