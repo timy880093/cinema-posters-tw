@@ -76,9 +76,13 @@ async function visit(t, options = {}) {
     }
     if (options.reports && url.startsWith('https://ufajfsbgzbflhimjyvxu.supabase.co/')) return options.reports(route, request);
     if (options.reports && url.startsWith('https://challenges.cloudflare.com/')) {
-      if (options.noTurnstile?.()) return route.abort();
+      if (await options.noTurnstile?.()) return route.abort();
       return route.fulfill({contentType: 'text/javascript', body: `window.turnstile = {
-        render: (box, options) => { setTimeout(() => options.callback('token-' + options.action)); return 'w'; }, remove() {},
+        render: (box, options) => {
+          window.widgets = (window.widgets || 0) + 1;
+          setTimeout(() => options[${JSON.stringify(options.outcome?.() || 'callback')}]('token-' + options.action));
+          return 'w';
+        }, remove() {},
       };`});
     }
     refs.push(request.headers().referer);
@@ -1426,4 +1430,41 @@ test('未開始、已結束或分店不明的活動不開放回報', async t => 
     await closeFilm(page);
   }
   assert.ok(!requests.some(url => url.includes('supabase')));
+});
+
+test('驗證逾時、不支援或載入過久時可再按一次', async t => {
+  for (const outcome of ['timeout-callback', 'unsupported-callback', 'error-callback']) {
+    const {page} = await visit(t, {outcome: () => outcome, reports: route => route.abort()});
+    await openReports(page);
+    const button = page.getByRole('button', {name: '還有', exact: true});
+    await button.click();
+    await page.getByText('無法確認不是機器人，請稍後再試').waitFor();
+    assert.ok(await button.isEnabled(), outcome);
+  }
+  const {page} = await visit(t, {noTurnstile: () => new Promise(() => {}), reports: route => route.abort()});
+  await openReports(page);
+  await page.getByRole('button', {name: '還有', exact: true}).click();
+  await page.getByText('正在確認不是機器人').waitFor();
+  await page.clock.runFor(20000);
+  await page.getByText('無法確認不是機器人，請稍後再試').waitFor();
+});
+
+test('關閉後重開同一活動，前一次未完成的回報不會送出', async t => {
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  const sent = [];
+  const {page} = await visit(t, {noTurnstile: () => held, reports: (route, request) => {
+    if (request.method() === 'POST') sent.push(request.postDataJSON().soldOut);
+    return route.fulfill({status: request.method() === 'OPTIONS' ? 204 : 200, headers: cors,
+      ...(request.method() !== 'OPTIONS' && {json: {reports: []}})});
+  }});
+  await openReports(page);
+  await page.getByRole('button', {name: '已發完', exact: true}).click();
+  await page.keyboard.press('Escape');
+  await page.locator('#film [data-event-id="vieshow-a"]').click();
+  await page.getByRole('button', {name: '還有', exact: true}).click();
+  release(false);
+  await page.getByText('已收到回報，謝謝').waitFor();
+  assert.deepEqual(sent, [false]);
+  assert.equal(await page.evaluate(() => window.widgets), 1);
 });

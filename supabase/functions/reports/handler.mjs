@@ -3,7 +3,7 @@ const host = 'timy880093.github.io';
 const origin = 'https://' + host;
 const snapshotUrl = origin + '/cinema-posters-tw/data.json';
 const verifyUrl = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
-const eventId = /^[a-z0-9-]{1,80}$/;
+const eventId = /^[a-z0-9-]{1,160}$/;
 
 export function createHandler({url, key, turnstile, fetch = globalThis.fetch, now = Date.now}) {
   let events, expires = 0;
@@ -26,25 +26,29 @@ export function createHandler({url, key, turnstile, fetch = globalThis.fetch, no
     method: 'POST', headers: {apikey: key, 'Content-Type': 'application/json'}, body: JSON.stringify(values),
   });
 
-  // 只收網站上仍適用且明列分店的活動
-  async function accepts(report) {
+  const today = () => new Date(now() + 8 * 3600_000).toISOString().slice(0, 10);
+
+  async function find(id) {
     if (now() > expires) {
       events = new Map((await read(snapshotUrl)).events.map(e => [e.id, e]));
       expires = now() + 5 * 60_000;
     }
-    const e = events.get(report.event);
-    if (!e || !e.venues.includes(report.venue) || report.venue.startsWith('全台')) return false;
-    const today = new Date(now() + 8 * 3600_000).toISOString().slice(0, 10);
-    const first = e.dates[0] || e.start, last = e.dates.at(-1) || e.end;
-    return !(first && first > today) && !(last && last < today);
+    return events.get(id);
   }
 
-  // 代碼混入當天日期與伺服器金鑰，隔天就對不起來
+  // 只收網站上仍適用且明列分店的活動
+  async function accepts(report) {
+    const e = await find(report.event);
+    if (!e || !e.venues.includes(report.venue) || report.venue.startsWith('全台')) return false;
+    const first = e.dates[0] || e.start, last = e.dates.at(-1) || e.end;
+    return !(first && first > today()) && !(last && last < today());
+  }
+
+  // 代碼混入台灣日期與伺服器金鑰，隔天就對不起來
   async function visitor(ip) {
     const text = new TextEncoder();
     const secret = await crypto.subtle.importKey('raw', text.encode(turnstile), {name: 'HMAC', hash: 'SHA-256'}, false, ['sign']);
-    const day = new Date(now()).toISOString().slice(0, 10);
-    const code = await crypto.subtle.sign('HMAC', secret, text.encode(day + '|' + ip));
+    const code = await crypto.subtle.sign('HMAC', secret, text.encode(today() + '|' + ip));
     return [...new Uint8Array(code)].map(b => b.toString(16).padStart(2, '0')).join('');
   }
 
@@ -56,7 +60,8 @@ export function createHandler({url, key, turnstile, fetch = globalThis.fetch, no
     const valid = report && typeof report === 'object' && typeof report.event === 'string' && eventId.test(report.event) &&
       typeof report.venue === 'string' && Number.isInteger(report.poster) && report.poster >= 0 && report.poster <= 15 &&
       typeof report.soldOut === 'boolean' && typeof report.token === 'string' && report.token && report.token.length <= 2048;
-    const ip = request.headers.get('x-forwarded-for')?.split(',')[0].trim();
+    // 訪客可自填 x-forwarded-for，只採平台入口設定的位址
+    const ip = request.headers.get('cf-connecting-ip');
     if (!valid || !ip) return reply(400, {error: '格式錯誤'});
     if (!await accepts(report)) return reply(422, {error: '活動或分店目前不開放回報'});
     const check = await read(verifyUrl, {method: 'POST', body: new URLSearchParams({
@@ -78,6 +83,7 @@ export function createHandler({url, key, turnstile, fetch = globalThis.fetch, no
       if (request.method !== 'GET') return reply(405, {error: '不支援的方法'});
       const event = new URL(request.url).searchParams.get('event') || '';
       if (!eventId.test(event)) return reply(400, {error: '格式錯誤'});
+      if (!await find(event)) return reply(200, {reports: []}, 'public, max-age=60');
       const rows = await database('report_summary', {p_event: event});
       const reports = rows.map(({sold_out: soldOut, ...row}) => ({...row, soldOut}));
       return reply(200, {reports}, 'public, max-age=60');

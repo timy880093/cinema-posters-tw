@@ -37,6 +37,8 @@ begin
   exception when check_violation then null;
   end;
 
+  assert not public.submit_report('test-a', '甲館', 0::smallint, true, null), '沒有訪客代碼不得寫入';
+
   assert (select relrowsecurity from pg_class where oid = 'public.reports'::regclass);
   for r in 1..2 loop
     assert not has_table_privilege((array['anon', 'authenticated'])[r], 'public.reports', 'select, insert, update, delete, truncate');

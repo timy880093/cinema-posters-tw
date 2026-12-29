@@ -1,8 +1,8 @@
 -- 網友回報，只有接收程式能讀寫
 create table public.reports (
   id bigint generated always as identity primary key,
-  event_id text not null check (event_id ~ '^[a-z0-9-]{1,80}$'),
-  venue text not null check (char_length(venue) between 1 and 60),
+  event_id text not null check (event_id ~ '^[a-z0-9-]{1,160}$'),
+  venue text not null check (char_length(venue) between 1 and 120),
   -- 同一公告有多款海報時的順序，單款為 0
   poster smallint not null check (poster between 0 and 15),
   sold_out boolean not null,
@@ -24,6 +24,7 @@ language plpgsql
 set search_path = ''
 as $$
 begin
+  if p_visitor is null then return false; end if;
   -- 同一訪客的請求依序處理，避免同時送出而超過上限
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_visitor, 0));
   update public.reports set visitor = null

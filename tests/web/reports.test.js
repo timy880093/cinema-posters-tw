@@ -21,7 +21,7 @@ function setup({at = '2026-12-22T04:00:00Z', saved = true, check = {}, broken, i
     },
   });
   const send = (body, {ip = '192.0.2.1', origin = site, method = 'POST', path = ''} = {}) => handler(new Request('https://fn.test/' + path, {
-    method, headers: {...(origin && {origin}), ...(ip && {'x-forwarded-for': ip})},
+    method, headers: {...(origin && {origin}), 'x-forwarded-for': '198.51.100.9', ...(ip && {'cf-connecting-ip': ip})},
     ...(body !== undefined && {body: typeof body === 'string' ? body : JSON.stringify(body)}),
   }));
   const saves = () => calls.filter(c => c.url.endsWith('submit_report')).map(c => JSON.parse(c.options.body));
@@ -41,6 +41,15 @@ test('通過驗證的回報只存活動、分店、款式、狀態與每日代�
   const next = setup({at: '2026-12-23T04:00:00Z'});
   await next.send(good);
   assert.notEqual(next.saves()[0].p_visitor, first.p_visitor);
+  // 代碼在台灣午夜更換，早上 8 點前後仍算同一天
+  const codes = [];
+  for (const at of ['2026-12-22T23:59:00Z', '2026-12-23T00:01:00Z', '2026-12-23T16:00:00Z']) {
+    const day = setup({at});
+    await day.send(good);
+    codes.push(day.saves()[0].p_visitor);
+  }
+  assert.equal(codes[0], codes[1]);
+  assert.notEqual(codes[1], codes[2]);
 });
 
 test('無效內容在連線前拒絕', async () => {
@@ -94,6 +103,10 @@ test('統計只依活動編號讀取並短暫快取', async () => {
   assert.deepEqual(await response.json(), {reports: [{venue: '台北信義', soldOut: true}]});
   assert.equal(response.headers.get('cache-control'), 'public, max-age=60');
   assert.equal(response.headers.get('access-control-allow-origin'), site);
-  assert.deepEqual(JSON.parse(calls[0].options.body), {p_event: 'vieshow-a'});
+  assert.deepEqual(JSON.parse(calls.at(-1).options.body), {p_event: 'vieshow-a'});
   assert.equal((await send(undefined, {method: 'GET', path: '?event=A%20B'})).status, 400);
+  const count = calls.length;
+  const unknown = await send(undefined, {method: 'GET', path: '?event=vieshow-z'});
+  assert.deepEqual(await unknown.json(), {reports: []});
+  assert.equal(calls.length, count, '不存在的活動不應查詢資料庫');
 });
